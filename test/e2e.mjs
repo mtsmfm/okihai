@@ -1,7 +1,7 @@
 // End-to-end tests against a local wrangler dev (DEV_AUTH=1). node test/e2e.mjs
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
-import { BASE, b64u, check, connect, done, nextIp, waitFor } from './lib.mjs';
+import { BASE, b64u, check, connect, done, nextIp, ownerCookie, waitFor } from './lib.mjs';
 // Clean up jobs from earlier runs and along the way. Uses its own connection, so its writes do not count against the tests (30 a minute)
 async function drain() {
   for (let round = 0; round < 10; round++) {
@@ -705,6 +705,15 @@ check('english: top page script parses', enScript);
 const langGo = (q, h = {}) => fetch(`${BASE}/lang?${new URLSearchParams(q)}`, { redirect: 'manual', headers: h });
 const sw = await langGo({ to: 'en', back: '/admin/jobs?status=done' });
 const setupHtml = await (await fetch(`${BASE}/`)).text();
+const consentReg = await (await fetch(`${BASE}/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'nameless', redirect_uris: ['http://127.0.0.1:53682/callback'], token_endpoint_auth_method: 'none' }) })).json();
+const consentUrl = `${BASE}/authorize?${new URLSearchParams({ response_type: 'code', client_id: consentReg.client_id, redirect_uri: 'http://127.0.0.1:53682/callback', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256', state: 's' })}`;
+for (const extra of [{ role: 'worker', ns: 'team' }, { role: 'both', ns: 'team' }, { role: 'custom', row_ns_0: 'team', row_scope_0: 'tree', row_op_0: 'work' }]) {
+  const pg = await fetch(consentUrl, { headers: { cookie: ownerCookie } }); const tx = await pg.text();
+  const cks = [ownerCookie, ...pg.headers.getSetCookie().map((c) => c.split(';')[0])].join('; ');
+  const res = await fetch(`${BASE}/authorize`, { method: 'POST', redirect: 'manual', headers: { cookie: cks }, body: new URLSearchParams({ handle: /name="handle" value="([^"]+)"/.exec(tx)[1], decision: 'approve', worker: '', ...extra }) });
+  check(`consent: ${extra.role} without a worker name is refused`, res.status === 400 && (await res.text()).includes('ワーカー名が要ります'), String(res.status));
+  if (extra.role === 'worker') check('consent: every script on the page is allowed by the CSP', [...tx.matchAll(/<script>([^<]*)<\/script>/g)].length === 2 && [...tx.matchAll(/<script>([^<]*)<\/script>/g)].every(([, x]) => pg.headers.get('content-security-policy').includes(createHash('sha256').update(x).digest('base64'))));
+}
 check('setup: nothing to enter for files', setupHtml.includes('GITHUB_CLIENT_ID') && !setupHtml.includes('R2'));
 for (const [p, type] of [['/favicon.svg', 'image/svg+xml'], ['/favicon.ico', 'image/x-icon'], ['/apple-touch-icon.png', 'image/png']]) {
   const i = await fetch(BASE + p); check(`icon: ${p}`, i.status === 200 && i.headers.get('content-type') === type && (await i.arrayBuffer()).byteLength > 200);

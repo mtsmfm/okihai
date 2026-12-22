@@ -14,11 +14,15 @@ const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 // Show the fields that fit the role (browsers without :has show all of them)
 const CONSENT_CSS = `.who{display:grid;gap:2px}form:has([name=role][value=requester]:checked) .wk{display:none}
 form:has([name=role][value=custom]:checked) .simple{display:none}form:has([name=role]:not([value=custom]):checked) .custom{display:none}
-.old{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:14px}.old input{margin-top:4px}`;
+.old{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:14px}.old input{margin-top:4px}
+.must{display:none}form:has(#worker:required) .must{display:inline}`;
+// A worker cannot be asked without a name, so the browser asks for it before going on (checked again on the server). The hash is for the CSP
+const NAME_JS = "{const f=document.getElementById('consent'),w=f.elements.worker,s=()=>{const r=f.elements.role.value;w.required=r==='custom'?[...f.querySelectorAll('[name^=row_op_][value=work]:checked')].some((c)=>f.elements[c.name.replace('op','ns')].value.trim()):r!=='requester'};f.addEventListener('input',s);addEventListener('pageshow',s);s()}";
+const NAME_JS_CSP = "'sha256-YixAm1IxI9ttGSxrayD5a1Aq8ikVRdkuC9QypJw+/lI='";
 const html = (u: Ui, body: string, headers?: Headers, status = 200) => {
   const h = new Headers(headers); h.set('content-type', 'text/html; charset=utf-8');
   // No form-action: approving redirects on to GitHub and to the client
-  h.set('content-security-policy', `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${LANG_JS_CSP}; base-uri 'none'; frame-ancestors 'none'`);
+  h.set('content-security-policy', `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${LANG_JS_CSP} ${NAME_JS_CSP}; base-uri 'none'; frame-ancestors 'none'`);
   h.set('x-content-type-options', 'nosniff'); h.set('cache-control', 'no-store');
   return new Response(shell(u, { title: u.t('okihai への接続', 'Connect to okihai'), narrow: true, body: /<h1/.test(body) ? body : `<h1>okihai</h1><div class="card">${body}</div>`, head: `<style>${CONSENT_CSS}</style>` }), { status, headers: h });
 };
@@ -78,7 +82,7 @@ export const authHandler = {
 <div class="card who"><div><b>${esc(clientName)}</b> <span class="badge">${t('名前は自己申告', 'self-reported name')}</span>${d.clientDomain ? ` <span class="badge b-ok">${esc(d.clientDomain)}</span>` : ''}</div>
 <div class="s">${t('戻り先 ', 'Redirects to ')}${esc(d.redirectHost)}</div>
 <p class="note" style="margin-bottom:0">${d.redirectIsLoopback ? t('手元のアプリに権限を渡します。', 'This gives permissions to an app on your computer. ') : ''}${t('自分で始めたときだけ進めてください。', 'Continue only if you started this yourself.')}</p></div>
-<form method="post">${nsDatalist(names)}
+<form method="post" id="consent">${nsDatalist(names)}
 <input type="hidden" name="handle" value="${esc(consent.handle)}">
 <h2>${t('この接続の役割', 'Role of this connection')}</h2>
 <div class="roles">
@@ -92,15 +96,15 @@ ${role('custom', t('細かく決める', 'Custom'), t('ネームスペースと�
 <p class="help">${t(`ジョブの置き場の名前。頼む側と引き受ける側で同じにします。迷ったらこのまま（<code>${esc(ns)}/research</code> など、その下も含みます）。`, `The name of the place for jobs. Use the same one for requesters and workers. If unsure, leave it (names below it, like <code>${esc(ns)}/research</code>, are included).`)}</p>
 </div>
 <div class="wk">
-<label class="f" for="worker">${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span></label><input id="worker" name="worker" value="${esc(prev?.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}">
+<label class="f" for="worker">${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span> <span class="badge b-warn must">${t('必須', 'Required')}</span></label><input id="worker" name="worker" value="${esc(prev?.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}">
 <p class="help">${t(`ジョブの宛先になる名前です。あなたが付けます（上の「${esc(clientName)}」はクライアントの名乗りで、別のものです）。半角の小文字・数字・ハイフン。`, `Jobs are addressed to this name. You choose it (“${esc(clientName)}” above is what the client calls itself, a different thing). Lowercase letters, digits and hyphens.`)}</p>
 </div>
 <div class="custom"><h2>${t('権限', 'Permissions')}</h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, prev?.perms ?? [], 2)}</div></div>
 ${same.length ? `<label class="old"><input type="checkbox" name="revoke_old" value="1" checked><span>${t(`同じ接続元の古い許可（${same.length} 件）を取り消す`, `Revoke the old connections from the same client (${same.length})`)}<br><small class="s">${t('つなぎ直しのたびに許可が増えるのを防ぎます。', 'Keeps connections from piling up each time you reconnect. ')}${same.map((g) => `${esc(new Date(g.createdAt).toISOString().slice(0, 10))} · ${esc(g.perms.join(', '))}`).join(' / ')}</small></span></label>` : ''}
-<div class="actions"><button class="pri" name="decision" value="approve">${t('許可して GitHub でログイン', 'Allow and sign in with GitHub')}</button><button class="ghost" name="decision" value="deny">${t('拒否', 'Deny')}</button></div>
+<div class="actions"><button class="pri" name="decision" value="approve">${t('許可して GitHub でログイン', 'Allow and sign in with GitHub')}</button><button class="ghost" name="decision" value="deny" formnovalidate>${t('拒否', 'Deny')}</button></div>
 <p class="help">${t('権限は、あとから管理画面で変えられます。', 'You can change permissions later in the admin page. ')}<span class="wk">${t('つないだあと、管理画面の「接続」にある案内をワーカーに貼ると、ジョブに気づくようになります。', 'After connecting, paste the guide from “Connections” in the admin page into the worker so that it notices jobs.')}</span></p>
 ${permHelpHtml(u)}
-</form>`, consent.headers);
+</form><script>${NAME_JS}</script>`, consent.headers);
       }
 
       if (url.pathname === '/authorize' && request.method === 'POST') {
@@ -123,11 +127,11 @@ ${permHelpHtml(u)}
           if (!ops) return html(u, `<p>${t('役割が正しくありません。戻ってやり直してください。', 'Invalid role. Go back and try again.')}</p>`, undefined, 400);
           if (!validNamespace(ns)) return html(u, `<p>${t('ネームスペースが正しくありません（半角の小文字・数字・ハイフンを、/ でつなぎます）。戻ってやり直してください。', 'Invalid namespace (lowercase letters, digits and hyphens, joined with /). Go back and try again.')}</p>`, undefined, 400);
           if (role === 'requester') worker = ''; // a requester has no name to be addressed by
-          else if (!worker) return html(u, `<p>${t('引き受ける側には、ワーカー名が要ります。戻ってやり直してください。', 'A worker needs a worker name. Go back and try again.')}</p>`, undefined, 400);
           lines = ops.flatMap((op) => [`${ns}:${op}`, `${ns}/*:${op}`]);
         }
         const { perms, bad } = parsePerms(lines);
         if (bad.length) return html(u, `<p>${t('権限が正しくありません: ', 'Invalid permissions: ')}${esc(bad.join(', '))}</p>`, undefined, 400);
+        if (!worker && perms.some((p) => p.op === 'work')) return html(u, `<p>${t('引き受ける側には、ワーカー名が要ります。戻ってやり直してください。', 'A worker needs a worker name. Go back and try again.')}</p>`, undefined, 400);
         if (!perms.length) return html(u, `<p>${t('権限が 1 つもありません。', 'There are no permissions.')}</p>`, undefined, 400);
         const approved = await oauth.approveConsent(request, handle);
         const cd = await oauth.describeConsent(approved.request);
