@@ -69,7 +69,7 @@ check('revoke: an open stream ends at once', await waitFor(() => stEnded, 3000) 
 check('revoke: saving an old edit page does not bring it back', (await post(`/admin/grants/${secGrant}/update`, { csrf, worker: 'secw2', perms: `${NS}/*:work` })).status === 404 && !!(await secW2.refresh()).error);
 check('revoke: the worker can no longer be asked', (await askJob('secw2', 'gone')).err);
 
-// A file replaced after it was checked (a presigned URL stays valid for a while)
+// A file replaced after it was checked (an upload URL stays valid for a while)
 const upJob = (await secAsk.tool('create_job', { namespace: `${NS}/one`, assignee: 'secw', title: 'swap', instructions: 'x', files: [{ name: 'a.txt', size: 5 }] })).data;
 const upUrl = upJob.upload_urls[0].url;
 await fetch(upUrl, { method: 'PUT', body: 'first' });

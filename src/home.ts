@@ -42,23 +42,12 @@ export function home(u: Ui, env: Env, request: Request): Response {
 <form id="who"><label>${t('ユーザー名 <input', 'Username <input')} id="ghname" autocomplete="username" spellcheck="false" placeholder="octocat" size="18"></label> <button type="submit">${t('数値 ID を調べる', 'Look up the numeric ID')}</button></form>
 <label>${t('数値 ID <input', 'Numeric ID <input')} data-env="OWNER_GITHUB_ID" inputmode="numeric" size="14" spellcheck="false" autocomplete="off"></label> <span id="whoout" class="s" aria-live="polite"></span></div>
 
-<div class="step"><h3>${t('3. ファイルの受け渡し', '3. File transfer')} <span class="s">${t('（任意）', '(optional)')}</span></h3>
-<label><input type="checkbox" id="usefiles"${env.BUCKET ? '' : ' disabled'}> ${env.BUCKET ? t('使う（R2 の API トークンが要ります）', 'Use it (needs an R2 API token)') : t('使えません（<code>wrangler.jsonc</code> に <code>r2_buckets</code> がありません）', 'Not available (<code>r2_buckets</code> is missing from <code>wrangler.jsonc</code>)')}</label>
-<div id="filesbox" hidden>
-<p><a class="btn" href="${esc(dash('/r2/api-tokens'))}" target="_blank" rel="noopener">${t('API トークンを作る ↗', 'Create an API token ↗')}</a> ${t('権限は Object Read &amp; Write、対象は下のバケットだけ。作った直後の画面の値を貼る（Secret は<b>一度しか出ません</b>）。', 'with Object Read &amp; Write, for the bucket below only. Paste the values shown right after creation (the secret is shown <b>only once</b>).')}</p>
-<label>${t('バケット名', 'Bucket name')} <input data-env="R2_BUCKET_NAME" data-group="files" value="okihai-files" size="20" spellcheck="false" autocomplete="off"></label> <span class="s">${t('（デプロイのときに作成済み。名前を変えたなら直す）', '(created when you deployed; change this if you gave it another name)')}</span>
-<label>Access Key ID <input data-env="R2_ACCESS_KEY_ID" data-group="files" size="34" spellcheck="false" autocomplete="off"></label>
-<label>Secret Access Key <input data-env="R2_SECRET_ACCESS_KEY" data-group="files" type="password" size="34" spellcheck="false" autocomplete="off"></label>
-<label>${t('エンドポイントの URL', 'Endpoint URL')} <input id="cfurl" size="34" spellcheck="false" placeholder="https://….r2.cloudflarestorage.com"></label>
-<label>${t('アカウント ID <input', 'Account ID <input')} data-env="R2_ACCOUNT_ID" data-group="files" size="34" spellcheck="false" autocomplete="off"></label> <span id="cfout" class="s" aria-live="polite">${t('（URL から自動で入ります）', '(filled in from the URL)')}</span>
-</div></div>
-
-<div class="step"><h3>${t('4. Cloudflare に貼る', '4. Paste into Cloudflare')}</h3>
+<div class="step"><h3>${t('3. Cloudflare に貼る', '3. Paste into Cloudflare')}</h3>
 <p><a class="btn" href="${esc(secretsUrl)}" target="_blank" rel="noopener">${t(`${esc(worker)} の設定を開く ↗`, `Open the settings of ${esc(worker)} ↗`)}</a> ${t('<b>ランタイム変数とシークレット</b>の「追加」→ 種類を<b>シークレット</b> → キーの欄に、この .env を貼る。', '<b>Variables and Secrets</b> → Add → set the type to <b>Secret</b> → paste this .env into the key field.')}</p>
 <p><textarea id="envout" readonly rows="6" spellcheck="false" aria-label="${t('貼り付け用の .env', '.env to paste')}"></textarea></p>
 <p><button type="button" data-copyfrom="envout">${t('.env をコピー', 'Copy .env')}</button> <span class="s">${t('管理画面の署名鍵は自動で入っています。', 'The signing key for the admin page is included. ')}${missing.length ? `${t('いま未設定: ', 'Not set yet: ')}${missing.map((k) => `<code>${k}</code>`).join(' ')}` : t('すべて設定済みです', 'Everything is set')}</span></p></div>
 
-<div class="step"><h3>${t('5. 管理画面にログイン', '5. Sign in to the admin page')}</h3>
+<div class="step"><h3>${t('4. 管理画面にログイン', '4. Sign in to the admin page')}</h3>
 <p><a class="btn" href="/admin">${t('管理画面を開く', 'Open the admin page')}</a> ${t('貼ったあとに、GitHub でログイン。つなぎ方が出ます。', 'After pasting, sign in with GitHub. It then shows how to connect clients.')}</p></div>
 `;
 
@@ -108,10 +97,8 @@ const NL = String.fromCharCode(10);
 ${copyJs(u)}
 const fields = [...document.querySelectorAll('[data-env]')];
 const box = $('envout');
-const files = $('usefiles');
 const render = () => {
-  box.value = fields.filter((i) => i.dataset.group !== 'files' || files.checked)
-    .map((i) => [i.dataset.env, i.value.replace(/\\s+/g, '')]).filter(([, v]) => v).map(([k, v]) => k + '=' + v).join(NL);
+  box.value = fields.map((i) => [i.dataset.env, i.value.replace(/\\s+/g, '')]).filter(([, v]) => v).map(([k, v]) => k + '=' + v).join(NL);
 };
 const setField = (k, v) => { const f = document.querySelector('[data-env="' + k + '"]'); if (f) { f.value = v; render(); } };
 // Format hints only: never block input, in case GitHub changes the format
@@ -125,7 +112,6 @@ const hint = (f) => {
   o.textContent = !v ? '' : c[0].test(v) ? '✓' : c[2].test(v) ? '⚠ ' + c[3] : '⚠ ' + c[1];
 };
 for (const f of fields) f.addEventListener('input', () => { hint(f); render(); });
-files.addEventListener('change', () => { $('filesbox').hidden = !files.checked; render(); });
 const adm = document.createElement('input'); adm.type = 'hidden'; adm.dataset.env = 'ADMIN_SESSION_SECRET';
 adm.value = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 if (!${gh('ADMIN_SESSION_SECRET') ? 'true' : 'false'})  /* Keep an existing key: replacing it would sign the owner out */ { document.body.append(adm); fields.push(adm); }
@@ -141,11 +127,6 @@ $('who').addEventListener('submit', async (ev) => {
     if (!r.ok) { out.textContent = r.status === 404 ? ${JSON.stringify(t('ユーザーが見つかりません', 'User not found'))} : ${JSON.stringify(t('調べられませんでした（', 'Lookup failed ('))} + r.status + ${JSON.stringify(t('）', ')'))}; return; }
     setField('OWNER_GITHUB_ID', String((await r.json()).id)); out.textContent = '✓';
   } catch { out.textContent = ${JSON.stringify(t('調べられませんでした（ネットワーク）', 'Lookup failed (network)'))}; }
-});
-$('cfurl').addEventListener('input', (ev) => {
-  const m = ev.target.value.match(/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/i);
-  if (m) { setField('R2_ACCOUNT_ID', m[0].toLowerCase()); $('cfout').textContent = '✓'; }
-  else if (ev.target.value.trim()) $('cfout').textContent = ${JSON.stringify(t('32 桁の ID が見つかりません', 'No 32-digit ID found'))};
 });
 </script></body></html>`;
 

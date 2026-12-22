@@ -34,13 +34,22 @@ The top page of the deployed URL (`https://<worker>.<subdomain>.workers.dev/`) s
 | `OWNER_GITHUB_ID` | Numeric ID (not the username) of the GitHub account allowed to log in |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | A GitHub OAuth app whose callback URL is `<public URL>/callback` |
 | `ADMIN_SESSION_SECRET` | Key that signs admin sessions: a random string of 32 characters or more (the setup steps generate one) |
-| `R2_BUCKET_NAME`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Only for file transfer. An R2 API token for that bucket only (read and write) |
 
 Values that are too short, or placeholders such as `dummy`, count as not set, so that admin logins cannot be forged.
 
 - **Decide the host name first.** Clients remember the token URL (`<public URL>/token`), so changing it means reconnecting them
 - The public URL is taken from the request's origin, so workers.dev works as is. Only to pin a custom domain, add `PUBLIC_URL` to `vars` in `wrangler.jsonc`
-- A lifecycle rule that deletes R2 objects after 14 days is a good backup (okihai also deletes them together with the job). To rename the bucket, change `bucket_name` in `wrangler.jsonc` and the secret `R2_BUCKET_NAME` together
+- A lifecycle rule that deletes R2 objects after 14 days is a good backup (okihai also deletes them together with the job). To rename the bucket, change `bucket_name` in `wrangler.jsonc` (and the secret `R2_BUCKET_NAME`, if set)
+
+## Files over 100 MB
+
+File transfer needs no setup, up to 100 MB per file. For files up to 1 GiB, let agents exchange them with R2 directly: create an R2 API token with Object Read & Write for that bucket only, and set all four of these secrets. Agents then also need network access to `<account ID>.r2.cloudflarestorage.com`.
+
+| Secret | Value |
+|---|---|
+| `R2_BUCKET_NAME` | `okihai-files`, or your name for it |
+| `R2_ACCOUNT_ID` | The 32 hex digits in the endpoint URL shown with the token |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | The token's values (the secret is shown only once) |
 
 ## Updating a copy made by the button
 

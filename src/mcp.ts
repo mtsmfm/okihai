@@ -1,7 +1,7 @@
 import type { Board } from './board';
 import { LIMITS } from './board';
 import { TOOL_ERR } from './toolerr';
-import { type Ctx as FileCtx, reqCtx } from './files';
+import type { Ctx as FileCtx } from './files';
 import { type Grant, grantPerms } from './grants';
 import { ERR, RPC_ERR, eventsAvailable } from './events';
 import { readCapped } from './limit';
@@ -161,7 +161,7 @@ async function handle(env: Env, request: Request, grant: Grant, m: any): Promise
       const actor: Actor = { key: grant.key, name: grant.clientName, worker: grant.worker, perms: grantPerms(grant) };
       const board = env.BOARD.get(env.BOARD.idFromName('main'));
       try {
-        const out = await tool.run({ env, actor, grant, board, x: reqCtx(env, request, publicBase(env, request)) }, m.params?.arguments ?? {});
+        const out = await tool.run({ env, actor, grant, board, x: { base: publicBase(env, request) } }, m.params?.arguments ?? {});
         // If the grant was revoked or changed during the wait (up to 50 seconds), do not hand over the result
         if (m.params?.arguments?.wait_seconds) {
           const now = await board.grantGet(grant.key);

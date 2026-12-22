@@ -7,7 +7,7 @@ import { revokeGrantFully } from './revoke';
 import { permHelpHtml, permRowsHtml, permSummary, permsFromRows, roleOf } from './permui';
 import { ago, kindLabel, KIND, mediaOf, PREVIEW_MAX, shell, STATUS, statusBadge, when } from './ui';
 import { nsDatalist, nsNames, nsTableHtml } from './nsview';
-import { objectKey, validFileName } from './files';
+import { objectKey, validFileName, sendObject } from './files';
 import type { Env } from './mcp';
 import { devAuth, ownerId, publicBase, whyDenied } from './origin';
 import { can, parsePerms, validNamespace } from './perm';
@@ -165,7 +165,7 @@ export async function adminFetch(req: Request, env: E): Promise<Response> {
         else {
           const j = (await board.adminJob(to))?.job;
           if (j && !workersFor(await board.grantsList(), j.ns).includes(j.assignee)) return page(u, t('頼み直せません', 'Cannot send again'), `<p class="err">${t(`${esc(j.assignee)} は、いま ${esc(j.ns)} で引き受けられません。`, `${esc(j.assignee)} cannot take jobs in ${esc(j.ns)} right now.`)}</p>${back(u, `/admin/jobs/${esc(to)}`)}`, s.csrf, 400, {}, { here: '/admin/jobs' });
-          to = await board.adminRetry(to, { base, dev: devAuth(env, req) });
+          to = await board.adminRetry(to, { base });
         }
       } catch (e) {
         return page(u, t('できませんでした', 'That did not work'), `<p class="err">${esc(String((e as Error)?.message ?? e).replace(/^.*\[tool\] /, ''))}</p>${back(u, `/admin/jobs/${esc(jp[1])}`)}`, s.csrf, 400, {}, { here: '/admin/jobs' });
@@ -180,7 +180,7 @@ export async function adminFetch(req: Request, env: E): Promise<Response> {
       const ns = String(form.get('ns') ?? '').trim();
       if (!g.worker || !validNamespace(ns) || !can(parsePerms(g.perms).perms, 'work', ns)) return page(u, t('送れません', 'Cannot send'), `<p class="err">${t(`この接続は ${esc(ns)} で引き受けられません。`, `This connection cannot take jobs in ${esc(ns)}.`)}</p>${back(u, `/admin/grants/${esc(gk)}`)}`, s.csrf, 400);
       try {
-        const j = await board.adminTestJob(ns, g.worker, { base, dev: devAuth(env, req) });
+        const j = await board.adminTestJob(ns, g.worker, { base });
         return new Response(null, { status: 302, headers: { location: `/admin/jobs/${j.id}` } });
       } catch (e) {
         return page(u, t('送れません', 'Cannot send'), `<p class="err">${esc(String((e as Error)?.message ?? e).replace(/^.*\[tool\] /, ''))}</p>${back(u, `/admin/grants/${esc(gk)}`)}`, s.csrf, 400);
@@ -233,7 +233,7 @@ export async function adminFetch(req: Request, env: E): Promise<Response> {
 <div class="m"><span>${esc(j.ns)}</span><span>→ ${esc(j.assignee)}</span></div></div><div class="r">${statusBadge(u, j.status)}<span class="s">${when(u, j.created_at, now)}</span></div></a></li>`).join('') || `<li class="empty">${ns || status ? t('あてはまるジョブはありません', 'No matching jobs') : t('ジョブはまだありません。つないだクライアントに「okihai で ○○ に頼んで」と話しかけると、ここに出ます', 'No jobs yet. Tell a connected client “ask … on okihai” and the job appears here')}</li>`}</ul>`, s.csrf, 200, {}, { here: '/admin/jobs' });
   }
 
-  // Files open only inside the admin pages (served from the R2 binding, not through a presigned URL)
+  // Files open only inside the admin pages (served from the R2 binding, not through a signed URL)
   const fm = path.match(/^\/admin\/jobs\/([0-9a-f-]{36})\/files\/(in|out)\/([^/]+)$/);
   if (fm) {
     let name = ''; try { name = decodeURIComponent(fm[3]); } catch { /* 404 below */ }
@@ -249,16 +249,9 @@ export async function adminFetch(req: Request, env: E): Promise<Response> {
       'content-type': inline ? m!.type : 'application/octet-stream',
       'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
       'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store',
-      'accept-ranges': 'bytes', 'referrer-policy': 'same-origin',
+      'referrer-policy': 'same-origin',
     });
-    const size = obj.size; const rg = (obj as R2ObjectBody & { range?: { offset?: number; length?: number } }).range;
-    if (range && rg && 'offset' in rg) {
-      const off = rg.offset ?? 0; const len = rg.length ?? size - off;
-      h.set('content-range', `bytes ${off}-${off + len - 1}/${size}`); h.set('content-length', String(len));
-      return new Response(obj.body, { status: 206, headers: h });
-    }
-    h.set('content-length', String(size));
-    return new Response(obj.body, { headers: h });
+    return sendObject(obj, !!range, h);
   }
 
   const jm = path.match(/^\/admin\/jobs\/([0-9a-f-]{36})$/);

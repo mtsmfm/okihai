@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { type AuditKind, type Who, initAudit, pruneActors, pruneAudit, queryAudit, recentlyRead, writeAudit } from './audit';
 import { ERR, Events, rpcFail } from './events';
 import { type Grant, expiredGrants, getGrant, grantPerms, initGrants, listGrants, putGrant, reachableWorkers, touchGrant, workersFor } from './grants';
-import { FILE_LIM, type Ctx as FileCtx, deletePrefix, fileUrl, jobPrefix, mode, objectKey, requireFiles, validFileName } from './files';
+import { FILE_LIM, type Ctx as FileCtx, deletePrefix, fileUrl, jobPrefix, maxBytes, mode, objectKey, requireFiles, validFileName } from './files';
 import type { Env } from './mcp';
 import { TOOL_ERR } from './toolerr';
 import { type Actor, type JobRow, can, canSee, validNamespace, validType } from './perm';
@@ -156,6 +156,12 @@ export class Board extends DurableObject<Env> {
     }
   }
 
+  /** Key that signs file URLs (src/files.ts). Random, made on first use, and used for nothing else. */
+  fileSecret(): string {
+    this.sql.exec("INSERT OR IGNORE INTO meta (name,value) VALUES ('file_key', ?)", crypto.randomUUID() + crypto.randomUUID());
+    return String(this.sql.exec("SELECT value FROM meta WHERE name='file_key'").one().value);
+  }
+  jobExists(id: string): boolean { return this.sql.exec('SELECT 1 FROM jobs WHERE id=?', id).toArray().length > 0; }
   private head = async (key: string) => { const o = await this.env.BUCKET!.head(key); return o ? { size: o.size, etag: o.etag } : null; };
 
   /** A job as shown to callers. Files get fresh download URLs. */
@@ -163,13 +169,13 @@ export class Board extends DurableObject<Env> {
     const v = view(j);
     const rows = this.sql.exec('SELECT kind, name, size, etag FROM files WHERE job_id=? AND confirmed=1 ORDER BY kind, name', j.id).toArray() as unknown as { kind: 'in' | 'out'; name: string; size: number; etag: string | null }[];
     if (!rows.length) return v;
-    if (!mode(this.env, x)) return { ...v, files_unavailable: true }; // status and result stay readable even if R2 is no longer configured
+    if (!mode(this.env)) return { ...v, files_unavailable: true }; // status and result stay readable even if R2 is no longer configured
     // Compare with the ETag seen at confirmation, to catch a re-upload of the same size with different content
     const mk = (kind: 'in' | 'out') => Promise.all(rows.filter((r) => r.kind === kind).map(async (r) => {
       const key = objectKey(j.ns, j.id, kind, r.name);
       const o = await this.env.BUCKET!.head(key);
       if (!o || o.size !== r.size || (r.etag && o.etag !== r.etag)) return { name: r.name, size: r.size, error: o ? 'modified_after_upload' : 'missing' };
-      return { name: r.name, size: r.size, download_url: await fileUrl(this.env, x, 'GET', key) };
+      return { name: r.name, size: r.size, download_url: await fileUrl(this.env, x, this.fileSecret(), 'GET', key) };
     }));
     return { ...v, input_files: await mk('in'), output_files: await mk('out') };
   }
@@ -221,10 +227,10 @@ export class Board extends DurableObject<Env> {
     const seen = new Set<string>();
     for (const f of files) {
       if (!validFileName(f?.name) || seen.has(f.name)) fail('Invalid file name in files (letters, digits, . _ -, max 100 characters, no duplicates)');
-      if (!Number.isInteger(f.size) || f.size < 1 || f.size > FILE_LIM.maxBytes) fail(`size in files must be an integer from 1 to ${FILE_LIM.maxBytes} bytes`);
+      if (!Number.isInteger(f.size) || f.size < 1 || f.size > maxBytes(this.env)) fail(`size in files must be an integer from 1 to ${maxBytes(this.env)} bytes`);
       seen.add(f.name);
     }
-    if (files.length) requireFiles(this.env, x);
+    if (files.length) requireFiles(this.env);
     const names = workersFor(listGrants(this.sql), p.namespace);
     if (!names.includes(p.assignee)) {
       this.log(a, 'denied', { ns: p.namespace }, `create_job: assignee ${p.assignee.slice(0, 40)} has no work permission`);
@@ -253,7 +259,7 @@ export class Board extends DurableObject<Env> {
     }
     const upload_urls = await Promise.all(files.map(async (f) => ({
       name: f.name, size: f.size, method: 'PUT', headers: { 'content-length': String(f.size) }, expires_in: FILE_LIM.urlTtlSec,
-      url: await fileUrl(this.env, x, 'PUT', objectKey(created.ns, id, 'in', f.name), f.size),
+      url: await fileUrl(this.env, x, this.fileSecret(), 'PUT', objectKey(created.ns, id, 'in', f.name), f.size),
     })));
     return { ...view(created), upload_urls, next: 'PUT the files to upload_urls, then call start_job (within 1 hour)' };
   }
@@ -266,7 +272,7 @@ export class Board extends DurableObject<Env> {
       if (j.status === 'queued' || j.status === 'running') return view(j); // repeating is fine
       return fail(`This job is ${j.status} and cannot be started`);
     }
-    requireFiles(this.env, x);
+    requireFiles(this.env);
     const rows = this.sql.exec("SELECT name, size FROM files WHERE job_id=? AND kind='in'", j.id).toArray() as unknown as { name: string; size: number }[];
     const bad: string[] = []; const ok: { name: string; etag: string }[] = [];
     for (const r of rows) { const got = await this.head(objectKey(j.ns, j.id, 'in', r.name)); if (!got || got.size !== r.size) bad.push(!got ? `${r.name} (not uploaded)` : `${r.name} (size mismatch: ${got.size} / ${r.size})`); else ok.push({ name: r.name, etag: got.etag }); }
@@ -296,7 +302,7 @@ export class Board extends DurableObject<Env> {
     return view(this.get(id)!);
   }
 
-  async getJob(a: Actor, id: string, waitSeconds = 0, x: FileCtx = { base: '', dev: false }) {
+  async getJob(a: Actor, id: string, waitSeconds = 0, x: FileCtx = { base: '' }) {
     this.sweep(); this.readRate(a);
     let j = this.visible(a, id);
     const wait = Math.min(Math.max(0, Number(waitSeconds) || 0), LIMITS.maxWaitSeconds);
@@ -372,9 +378,9 @@ export class Board extends DurableObject<Env> {
     const j = this.visible(a, p.job_id);
     if (!a.worker || j.assignee !== a.worker || !can(a.perms, 'work', j.ns) || j.claimed_by !== a.worker) this.deny(a, 'output_upload', p.job_id);
     if (j.status !== 'running') fail(`This job is ${j.status} (uploads work only while running)`);
-    requireFiles(this.env, x);
+    requireFiles(this.env);
     if (!validFileName(p.name)) fail('Invalid name (letters, digits, . _ -, max 100 characters)');
-    if (!Number.isInteger(p.size) || p.size < 1 || p.size > FILE_LIM.maxBytes) fail(`size must be an integer from 1 to ${FILE_LIM.maxBytes} bytes`);
+    if (!Number.isInteger(p.size) || p.size < 1 || p.size > maxBytes(this.env)) fail(`size must be an integer from 1 to ${maxBytes(this.env)} bytes`);
     const prev = this.sql.exec("SELECT confirmed FROM files WHERE job_id=? AND kind='out' AND name=?", j.id, p.name).toArray()[0] as { confirmed: number } | undefined;
     if (prev?.confirmed) fail('That file is already confirmed and cannot be uploaded again');
     const n = this.sql.exec("SELECT COUNT(*) c FROM files WHERE job_id=? AND kind='out' AND name<>?", j.id, p.name).one().c as number;
@@ -382,10 +388,10 @@ export class Board extends DurableObject<Env> {
     this.sql.exec("INSERT INTO files (job_id,kind,name,size,confirmed) VALUES (?,'out',?,?,0) ON CONFLICT(job_id,kind,name) DO UPDATE SET size=excluded.size, confirmed=0", j.id, p.name, p.size);
     this.log(a, 'job.upload', j, `${p.name} (${p.size} bytes)`);
     return { name: p.name, size: p.size, method: 'PUT', headers: { 'content-length': String(p.size) }, expires_in: FILE_LIM.urlTtlSec,
-      url: await fileUrl(this.env, x, 'PUT', objectKey(j.ns, j.id, 'out', p.name), p.size), next: 'After uploading, put the name in files of submit_result' };
+      url: await fileUrl(this.env, x, this.fileSecret(), 'PUT', objectKey(j.ns, j.id, 'out', p.name), p.size), next: 'After uploading, put the name in files of submit_result' };
   }
 
-  async submitResult(a: Actor, p: { job_id: string; status: string; result: string; files?: string[] }, x: FileCtx = { base: '', dev: false }): Promise<View> {
+  async submitResult(a: Actor, p: { job_id: string; status: string; result: string; files?: string[] }, x: FileCtx = { base: '' }): Promise<View> {
     this.sweep(); this.rate(a);
     const j = this.visible(a, p.job_id);
     if (!a.worker || j.assignee !== a.worker || !can(a.perms, 'work', j.ns)) this.deny(a, 'submit', p.job_id);
@@ -398,7 +404,7 @@ export class Board extends DurableObject<Env> {
     const names = p.files ?? [];
     if (!Array.isArray(names) || names.length > FILE_LIM.perJob || names.some((n) => !validFileName(n))) fail('files must be an array of output file names');
     if (names.length) {
-      requireFiles(this.env, x);
+      requireFiles(this.env);
       const bad: string[] = []; const ok: { n: string; size: number; etag: string }[] = [];
       for (const n of names) {
         const row = this.sql.exec("SELECT size FROM files WHERE job_id=? AND kind='out' AND name=?", j.id, n).toArray()[0] as { size: number } | undefined;

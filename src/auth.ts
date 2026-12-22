@@ -39,16 +39,6 @@ export const authHandler = {
     const base = publicBase(env, request);
     const oauth = env.OAUTH_PROVIDER; const board = env.BOARD.get(env.BOARD.idFromName('main'));
     try {
-      // Local tests only: read and write the R2 binding directly instead of presigned URLs. 404 anywhere but localhost.
-      if (url.pathname.startsWith('/dev-files/')) {
-        if (!devAuth(env, request) || !env.BUCKET) return new Response('Not Found', { status: 404 });
-        let key = '';
-        try { key = decodeURIComponent(url.pathname.slice('/dev-files/'.length)); } catch { return new Response('Bad Request', { status: 400 }); }
-        if (!key.startsWith('ns/') || key.includes('..')) return new Response('Bad Request', { status: 400 });
-        if (request.method === 'PUT') { await env.BUCKET.put(key, request.body); return new Response(null, { status: 200 }); }
-        if (request.method === 'GET') { const o = await env.BUCKET.get(key); return o ? new Response(o.body) : new Response('Not Found', { status: 404 }); }
-        return new Response('Method Not Allowed', { status: 405 });
-      }
       // With PUBLIC_URL set, the admin pages work only on that host (cookies and the GitHub callback are per host, so login would break on another)
       if ((url.pathname === '/admin' || url.pathname.startsWith('/admin/')) && request.method === 'GET' && new URL(base).origin !== url.origin) {
         return Response.redirect(`${base}${url.pathname}${url.search}`, 302);

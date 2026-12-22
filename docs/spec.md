@@ -105,7 +105,7 @@ Delivery:
 
 ### File transfer
 
-Files go directly to and from R2 through presigned URLs (one file, one operation, one hour). okihai never handles their content.
+Files are kept in R2 and travel through the Worker, on signed URLs under `/files/` (one file, one operation, one hour). With an R2 API token set ([how](deploy.md#files-over-100-mb)) the URLs are presigned ones of R2, and files go there directly.
 
 1. `create_job` with `files: [{name, size}]` returns `upload_urls` (the job is `uploading`)
 2. PUT each file to its URL (`Content-Length` must match the declared size)
@@ -113,7 +113,7 @@ Files go directly to and from R2 through presigned URLs (one file, one operation
 4. The worker gets `input_files` with download URLs from `get_job`, asks `create_output_upload` for output URLs, PUTs the files, and names them in `files` of `submit_result`
 5. The requester downloads from `output_files` of `get_job`
 
-Up to 10 files per job, 1 GiB each. If the content is replaced after it was checked, the file comes back as `modified_after_upload` instead of a download URL. Everything else works without R2.
+Up to 10 files per job, 100 MB each (the most Cloudflare accepts on its free plan), or 1 GiB with an R2 API token. If the content is replaced after it was checked, the file comes back as `modified_after_upload` instead of a download URL. Everything else works without R2.
 
 ### Web pages and history
 
@@ -122,12 +122,12 @@ Up to 10 files per job, 1 GiB each. If the content is replaced after it was chec
 - History: who (connection and worker name) did what to which job, and when, including operations denied for lack of permission. No instructions or results. 14 days, up to 50,000 rows and about 10,000 per grant
 - A grant expires after 95 days without use (use extends it), so that forgotten grants do not pile up
 - The admin pages (`/admin`, behind the owner's GitHub login) can cancel jobs and send them again (not those with input files), show the history, add connections, change their permissions and revoke them, and show the guide and test for workers and the event subscriptions
-- Files can be opened and saved from a job's page (served from the R2 binding, not through presigned URLs). Small images (up to 20 MB), video (200 MB), audio (50 MB) and text (100 KB; txt, md, csv, json, log) are shown in place. Types that can contain scripts, such as SVG and HTML, can only be saved
+- Files can be opened and saved from a job's page (served from the R2 binding, not through signed URLs). Small images (up to 20 MB), video (200 MB), audio (50 MB) and text (100 KB; txt, md, csv, json, log) are shown in place. Types that can contain scripts, such as SVG and HTML, can only be saved
 
 ## Not there yet
 
 - Settings for limits and retention per namespace (they are fixed)
-- A limit on the total size of files per grant (only 10 files per job, 1 GiB each). They are deleted with the job
+- A limit on the total size of files per grant (only the 10 files per job and the size of each). They are deleted with the job
 - Fixed tokens for clients that cannot use OAuth
 - Verifying the other side with OpenAI's client certificates (mTLS)
 - Checking a callback host by its resolved IP (Workers cannot pin DNS, so only the form of the host name is checked)

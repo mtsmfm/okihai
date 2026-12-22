@@ -215,7 +215,14 @@ const fin = (await boss.tool('get_job', { job_id: fid })).data;
 check('requester gets output_files + input_files', fin.output_files?.[0]?.name === 'out.bin' && fin.input_files?.length === 1, JSON.stringify(fin));
 check('download output matches', Buffer.from(await (await fetch(fin.output_files[0].download_url)).arrayBuffer()).equals(out));
 check('other grant sees no job/files', (await muse.tool('get_job', { job_id: fid })).err);
-check('dev-files route rejects path traversal', (await fetch(`${BASE}/dev-files/ns/../x`)).status === 400 || (await fetch(`${BASE}/dev-files/ns/../x`)).status === 404);
+const dl = fin.output_files[0].download_url; const tampered = (k, v) => { const u = new URL(dl); u.searchParams.set(k, v); return fetch(u); };
+check('file URL: on this board, as a download', dl.startsWith(`${BASE}/files/ns/`) && (await fetch(dl)).headers.get('content-disposition')?.startsWith('attachment'));
+check('file URL: a range', await (async () => { const x = await fetch(dl, { headers: { range: 'bytes=2-5' } }); return x.status === 206 && Buffer.from(await x.arrayBuffer()).equals(out.subarray(2, 6)); })());
+check('file URL: a changed signature or expiry is refused', (await tampered('sig', '0'.repeat(64))).status === 403 && (await tampered('exp', String(Number(new URL(dl).searchParams.get('exp')) + 60))).status === 403 && (await tampered('exp', '1')).status === 403 && (await fetch(dl.split('?')[0])).status === 403);
+check('file URL: only for its file and operation', (await fetch(dl.replace('/out/out.bin', '/out/other.bin'))).status === 403 && (await fetch(dl, { method: 'PUT', body: out })).status === 403 && (await fetch(ou.data.url)).status === 403);
+check('file URL: only the declared size', (await fetch(ou.data.url, { method: 'PUT', body: 'short' })).status === 400 && (await fetch(ou.data.url.replace(/size=\d+/, 'size=5'), { method: 'PUT', body: 'short' })).status === 403);
+check('file URL: no path traversal', [403, 404].includes((await fetch(`${BASE}/files/ns/../x`)).status) && (await fetch(`${BASE}/files/ns/a/jobs/..%2f..%2fx`)).status === 404);
+check('file size: up to 100 MB', (await boss.tool('create_job', { namespace: fin.namespace ?? fin.ns, assignee: 'dots', title: 'big', instructions: 'x', files: [{ name: 'a.bin', size: 100_000_001 }] })).err);
 
 // From review findings (files)
 await drain();
@@ -228,9 +235,12 @@ await fetch(mj.data.upload_urls[0].url, { method: 'PUT', body: mb });
 check('create-only grant: start_job works', (await maker.tool('start_job', { job_id: mj.data.id })).data?.status === 'queued');
 const mj2 = await maker.tool('create_job', { namespace: 'team/research', assignee: 'dots', title: 'maker-job2', instructions: 'x', files: [{ name: 'm2.txt', size: mb.length }] });
 await fetch(mj2.data.upload_urls[0].url, { method: 'PUT', body: mb });
+await maker.tool('start_job', { job_id: mj2.data.id });
+const mj2dl = (await boss.tool('get_job', { job_id: mj2.data.id })).data.input_files[0].download_url;
+check('file URL: works before the cancel', (await fetch(mj2dl)).status === 200);
 check('create-only grant: cancel_job works', (await maker.tool('cancel_job', { job_id: mj2.data.id })).data?.status === 'canceled');
 let gone = false;
-for (let i = 0; i < 20 && !gone; i++) { await new Promise((r) => setTimeout(r, 500)); gone = (await fetch(mj2.data.upload_urls[0].url)).status === 404; }
+for (let i = 0; i < 20 && !gone; i++) { await new Promise((r) => setTimeout(r, 500)); gone = (await fetch(mj2dl)).status === 404; }
 check('cancel purges R2 objects', gone);
 check('other grant cannot start my job', (await muse.tool('start_job', { job_id: mj.data.id })).err);
 // A re-upload after confirmation (same size, different content) is noticed on download
@@ -695,7 +705,7 @@ check('english: top page script parses', enScript);
 const langGo = (q, h = {}) => fetch(`${BASE}/lang?${new URLSearchParams(q)}`, { redirect: 'manual', headers: h });
 const sw = await langGo({ to: 'en', back: '/admin/jobs?status=done' });
 const setupHtml = await (await fetch(`${BASE}/`)).text();
-check('setup: the bucket exists already, so only its name is asked', /data-env="R2_BUCKET_NAME"[^>]*value="okihai-files"/.test(setupHtml) && !setupHtml.includes('/r2/new'));
+check('setup: nothing to enter for files', setupHtml.includes('GITHUB_CLIENT_ID') && !setupHtml.includes('R2'));
 for (const [p, type] of [['/favicon.svg', 'image/svg+xml'], ['/favicon.ico', 'image/x-icon'], ['/apple-touch-icon.png', 'image/png']]) {
   const i = await fetch(BASE + p); check(`icon: ${p}`, i.status === 200 && i.headers.get('content-type') === type && (await i.arrayBuffer()).byteLength > 200);
 }

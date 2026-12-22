@@ -4,6 +4,7 @@ import { mcpFetch, type Env } from './mcp';
 
 export { Board } from './board';
 import { publicBase } from './origin';
+import { serveFile } from './files';
 import { icon } from './icon';
 import { home } from './home';
 import { setLang, uiOf } from './lang';
@@ -59,6 +60,7 @@ export default {
     if (u.pathname === '/' && (request.method === 'GET' || request.method === 'HEAD')) return home(uiOf(request), env, request);
     if (request.method === 'GET' || request.method === 'HEAD') { const i = icon(u.pathname); if (i) return i; }
     if (u.pathname === '/lang' && request.method === 'GET') return setLang(request);
+    if (u.pathname.startsWith('/files/')) return serveFile(env, request);
     const passed = await guard(env, request);
     if (passed instanceof Response) return passed;
     let p = providers.get(base);
