@@ -45,6 +45,8 @@ Values that are too short, or placeholders such as `dummy`, count as not set, so
 
 File transfer needs no setup, up to 100 MB per file. For files up to 1 GiB, let agents exchange them with R2 directly: create an R2 API token with Object Read & Write for that bucket only, and set all four of these secrets. Agents then also need network access to `<account ID>.r2.cloudflarestorage.com`.
 
+This also helps when an agent runs behind a proxy or sandbox that treats everything on your okihai address as MCP and blocks plain downloads (`/files/...`): files then travel on R2's address, which can be allowed separately.
+
 | Secret | Value |
 |---|---|
 | `R2_BUCKET_NAME` | `okihai-files`, or your name for it |
