@@ -8,7 +8,7 @@
   // Only to pin the public URL to a custom domain, add "vars": { "PUBLIC_URL": "https://okihai.example.com" }.
   // Without it the request's origin is used (works as is on workers.dev).
 
-  // R2 bucket for files. Create it before deploying: `wrangler r2 bucket create okihai-files` (the deploy fails without it).
+  // R2 bucket for files. The deploy button creates it. Otherwise create it before deploying: `wrangler r2 bucket create okihai-files` (the deploy fails without it).
   // If you do not use file transfer, you can remove this line (r2_buckets).
   // To use another bucket name, change bucket_name here and the secret R2_BUCKET_NAME together.
   // For files, also set the secrets R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY (read and write for this bucket only)

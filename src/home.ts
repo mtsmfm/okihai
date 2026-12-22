@@ -43,11 +43,10 @@ export function home(u: Ui, env: Env, request: Request): Response {
 <label>${t('数値 ID <input', 'Numeric ID <input')} data-env="OWNER_GITHUB_ID" inputmode="numeric" size="14" spellcheck="false" autocomplete="off"></label> <span id="whoout" class="s" aria-live="polite"></span></div>
 
 <div class="step"><h3>${t('3. ファイルの受け渡し', '3. File transfer')} <span class="s">${t('（任意）', '(optional)')}</span></h3>
-<label><input type="checkbox" id="usefiles"> ${t('使う（R2 を使います）', 'Use it (needs R2)')}</label>
+<label><input type="checkbox" id="usefiles"${env.BUCKET ? '' : ' disabled'}> ${env.BUCKET ? t('使う（R2 の API トークンが要ります）', 'Use it (needs an R2 API token)') : t('使えません（<code>wrangler.jsonc</code> に <code>r2_buckets</code> がありません）', 'Not available (<code>r2_buckets</code> is missing from <code>wrangler.jsonc</code>)')}</label>
 <div id="filesbox" hidden>
-<p>① <a class="btn" href="${esc(dash('/r2/new'))}" target="_blank" rel="noopener">${t('バケットを作る ↗', 'Create a bucket ↗')}</a> ${t('名前は <code>okihai-files</code>', 'named <code>okihai-files</code>')}</p>
-<p>② <a class="btn" href="${esc(dash('/r2/api-tokens'))}" target="_blank" rel="noopener">${t('API トークンを作る ↗', 'Create an API token ↗')}</a> ${t('権限は Object Read &amp; Write、対象はそのバケットだけ。作った直後の画面の値を貼る（Secret は<b>一度しか出ません</b>）。', 'with Object Read &amp; Write, for that bucket only. Paste the values shown right after creation (the secret is shown <b>only once</b>).')}</p>
-<input type="hidden" data-env="R2_BUCKET_NAME" data-group="files" value="okihai-files">
+<p><a class="btn" href="${esc(dash('/r2/api-tokens'))}" target="_blank" rel="noopener">${t('API トークンを作る ↗', 'Create an API token ↗')}</a> ${t('権限は Object Read &amp; Write、対象は下のバケットだけ。作った直後の画面の値を貼る（Secret は<b>一度しか出ません</b>）。', 'with Object Read &amp; Write, for the bucket below only. Paste the values shown right after creation (the secret is shown <b>only once</b>).')}</p>
+<label>${t('バケット名', 'Bucket name')} <input data-env="R2_BUCKET_NAME" data-group="files" value="okihai-files" size="20" spellcheck="false" autocomplete="off"></label> <span class="s">${t('（デプロイのときに作成済み。名前を変えたなら直す）', '(created when you deployed; change this if you gave it another name)')}</span>
 <label>Access Key ID <input data-env="R2_ACCESS_KEY_ID" data-group="files" size="34" spellcheck="false" autocomplete="off"></label>
 <label>Secret Access Key <input data-env="R2_SECRET_ACCESS_KEY" data-group="files" type="password" size="34" spellcheck="false" autocomplete="off"></label>
 <label>${t('エンドポイントの URL', 'Endpoint URL')} <input id="cfurl" size="34" spellcheck="false" placeholder="https://….r2.cloudflarestorage.com"></label>

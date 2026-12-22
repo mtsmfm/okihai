@@ -1,12 +1,12 @@
 # Deploying and operating
 
-You need a Cloudflare account and a GitHub account. Whichever way you deploy, decide the host name (the Worker name) first.
+You need a Cloudflare account and a GitHub account. Whichever way you deploy, decide the host name (the Worker name) first, and leave Cloudflare Access off: agents cannot get past its login. okihai has its own (only you can grant access).
 
 ## A: the "Deploy to Cloudflare" button
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/mtsmfm/okihai)
 
-The button copies the repository to your GitHub account, creates the Worker, Durable Object, KV namespace and R2 bucket, and deploys. It does not ask for secrets: the setup steps on the top page create them afterwards.
+The button copies the repository to your GitHub account, creates the Worker, Durable Object, KV namespace and R2 bucket, and deploys. It does not ask for secrets: the setup steps on the top page create them afterwards. The build command can stay empty. The copy needs a repository name that you do not use yet.
 
 It only works with public repositories. To deploy your own fork with it, replace the URL with your repository.
 
@@ -15,7 +15,17 @@ It only works with public repositories. To deploy your own fork with it, replace
 1. Create the bucket: `npx wrangler r2 bucket create okihai-files` (the first deploy fails without it). If you do not use files, remove `r2_buckets` from `wrangler.jsonc` instead
 2. In Cloudflare, Workers & Pages → Connect to Git, and choose the repository (build: `npm ci && npm run typecheck`, deploy: `npx wrangler deploy`). The KV namespace is created on the first deploy
 
-## Either way
+## C: from your computer (no Git integration)
+
+    git clone https://github.com/mtsmfm/okihai && cd okihai
+    npm ci
+    npx wrangler login
+    npx wrangler r2 bucket create okihai-files
+    npx wrangler deploy
+
+To update, run `git pull`, `npm ci` and `npx wrangler deploy`.
+
+## Whichever way
 
 The top page of the deployed URL (`https://<worker>.<subdomain>.workers.dev/`) shows the setup steps. They end with a .env to paste into **Variables and Secrets** in Cloudflare.
 
@@ -32,7 +42,7 @@ Values that are too short, or placeholders such as `dummy`, count as not set, so
 - The public URL is taken from the request's origin, so workers.dev works as is. Only to pin a custom domain, add `PUBLIC_URL` to `vars` in `wrangler.jsonc`
 - A lifecycle rule that deletes R2 objects after 14 days is a good backup (okihai also deletes them together with the job). To rename the bucket, change `bucket_name` in `wrangler.jsonc` and the secret `R2_BUCKET_NAME` together
 
-## Updating
+## Updating a copy made by the button
 
 The button makes a copy, so new versions do not reach you by themselves. In a clone of **your** repository:
 

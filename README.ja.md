@@ -25,7 +25,7 @@ Cloudflare と GitHub のアカウントが要る。
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/mtsmfm/okihai)
 
-1. ボタンでデプロイする
+1. ボタンでデプロイする。**Cloudflare Access** の保護は入れない（エージェントがつなげなくなる）
 2. デプロイした URL を開き、セットアップを上から進める
 3. 管理画面の「接続を追加」から、使うクライアントをつなぐ
 4. 引き受ける側は、接続のページにある案内を貼り、「テストのジョブを送る」で確かめる

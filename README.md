@@ -27,7 +27,7 @@ You need a Cloudflare account and a GitHub account.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/mtsmfm/okihai)
 
-1. Deploy with the button
+1. Deploy with the button. Leave **Cloudflare Access** off: agents could not get past its login
 2. Open the deployed URL and follow the setup steps from top to bottom
 3. In the admin page, choose **Add a connection** and connect your client
 4. For a worker, paste the guide shown on its connection page, then press **Send a test job**

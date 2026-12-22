@@ -694,6 +694,8 @@ let enScript = false; try { new (await import('node:vm')).Script(enTop.match(/<s
 check('english: top page script parses', enScript);
 const langGo = (q, h = {}) => fetch(`${BASE}/lang?${new URLSearchParams(q)}`, { redirect: 'manual', headers: h });
 const sw = await langGo({ to: 'en', back: '/admin/jobs?status=done' });
+const setupHtml = await (await fetch(`${BASE}/`)).text();
+check('setup: the bucket exists already, so only its name is asked', /data-env="R2_BUCKET_NAME"[^>]*value="okihai-files"/.test(setupHtml) && !setupHtml.includes('/r2/new'));
 for (const [p, type] of [['/favicon.svg', 'image/svg+xml'], ['/favicon.ico', 'image/x-icon'], ['/apple-touch-icon.png', 'image/png']]) {
   const i = await fetch(BASE + p); check(`icon: ${p}`, i.status === 200 && i.headers.get('content-type') === type && (await i.arrayBuffer()).byteLength > 200);
 }
