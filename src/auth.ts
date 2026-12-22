@@ -108,14 +108,14 @@ ${role('both', t('両方', 'Both'), t('頼むことも、引き受けること�
 ${role('custom', t('細かく決める', 'Custom'), t('ネームスペースと操作を 1 つずつ選ぶ', 'Choose each namespace and operation'), !!prev)}
 </div>
 <div class="simple">
-<label class="f" for="ns">${t('ネームスペース', 'Namespace')}</label><input id="ns" name="ns" placeholder="team" list="${NS_LIST}" value="${esc(ns)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*">
+<label class="f" for="ns">${t('ネームスペース', 'Namespace')} <span class="badge b-warn">${t('必須', 'Required')}</span></label><input id="ns" name="ns" placeholder="team" list="${NS_LIST}" value="${esc(ns)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*">
 <p class="help">${t(`ジョブの置き場の名前。頼む側と引き受ける側で同じにします。迷ったらこのまま（<code>${esc(ns)}/research</code> など、その下も含みます）。`, `The name of the place for jobs. Use the same one for requesters and workers. If unsure, leave it (names below it, like <code>${esc(ns)}/research</code>, are included).`)}</p>
 </div>
 <div class="wk">
 <label class="f" for="worker">${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span> <span class="badge b-warn must">${t('必須', 'Required')}</span></label><input id="worker" name="worker" value="${esc(prev?.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}">
 <p class="help">${t(`ジョブの宛先になる名前です。あなたが付けます（上の「${esc(clientName)}」はクライアントの名乗りで、別のものです）。半角の小文字・数字・ハイフン。`, `Jobs are addressed to this name. You choose it (“${esc(clientName)}” above is what the client calls itself, a different thing). Lowercase letters, digits and hyphens.`)}</p>
 </div>
-<div class="custom"><h2>${t('権限', 'Permissions')}</h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, prev?.perms ?? [], 2)}</div></div>
+<div class="custom"><h2>${t('権限', 'Permissions')} <span class="badge b-warn">${t('必須', 'Required')}</span></h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, prev?.perms ?? [], 2)}</div></div>
 ${same.length ? `<label class="old"><input type="checkbox" name="revoke_old" value="1" checked><span>${t(`同じ接続元の古い許可（${same.length} 件）を取り消す`, `Revoke the old connections from the same client (${same.length})`)}<br><small class="s">${t('つなぎ直しのたびに許可が増えるのを防ぎます。', 'Keeps connections from piling up each time you reconnect. ')}${same.map((g) => `${esc(new Date(g.createdAt).toISOString().slice(0, 10))} · ${esc(g.perms.join(', '))}`).join(' / ')}</small></span></label>` : ''}
 <div aria-live="polite"><p class="need w">${t('ワーカー名を入れると、許可できます。', 'Enter a worker name to allow this.')}</p>
 <p class="need n">${t('ネームスペースを入れると、許可できます。', 'Enter a namespace to allow this.')}</p>
