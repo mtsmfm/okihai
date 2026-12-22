@@ -450,7 +450,7 @@ const topHtml = await top.text();
 check('top page is html with CSP and no inline handlers', top.status === 200 && top.headers.get('content-type').includes('text/html') && top.headers.get('content-security-policy').includes("script-src 'nonce-") && !/\son[a-z]+=/.test(topHtml));
 check('top page shows setup only until it is done', topHtml.includes('github.com/settings/applications/new?') && topHtml.includes('dash.cloudflare.com/?to=/:account') && topHtml.includes('セットアップの途中です') && !topHtml.includes('claude mcp add') && topHtml.includes('Fork me on GitHub'));
 const connectRes = await A('/admin/connect'); const connectHtml = await connectRes.text();
-check('connect page has the client steps', connectHtml.includes(`claude mcp add --transport http okihai ${BASE}/mcp`) && connectHtml.includes('ChatGPT') && connectHtml.includes('Muse'));
+check('connect page has the client steps', connectHtml.includes(`claude mcp add --transport http okihai ${BASE}/mcp`) && connectHtml.includes('ChatGPT (Dots)') && connectHtml.includes('Muse'));
 const connectNonce = /script-src [^;]*'nonce-([^']+)'/.exec(connectRes.headers.get('content-security-policy'))?.[1];
 check('connect page allows only its own script', connectNonce && (connectHtml.match(/<script/g) ?? []).length === 2 && connectHtml.includes(`<script nonce="${connectNonce}">`) && !/\son[a-z]+=/.test(connectHtml));
 const topScript = topHtml.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)?.[1] ?? '';

@@ -24,7 +24,7 @@ export function clientsHtml(u: Ui, mcp: string): string {
   const opencodeJson = JSON.stringify({ mcp: { okihai: { type: 'remote', url: mcp } } }, null, 2);
   const tool = (name: string, body: string) => `<details class="tool" name="client"><summary>${name}</summary>${body}</details>`;
   return [
-    tool('ChatGPT', `<ol>
+    tool('ChatGPT (Dots)', `<ol>
 <li><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">${t('プラグイン</a>', 'Plugins</a>')} → ＋ → ${t('<b>カスタムMCPサーバーを追加</b>', '<b>Add custom MCP server</b>')}</li>
 <li>${t('URL を入れ、認証は <b>OAuth</b> で作成', 'Enter the URL and create it with <b>OAuth</b> authentication')}${cmd(mcp)}</li></ol>`),
     tool('Claude Code', `${cmd(`claude mcp add --transport http okihai ${mcp}`)}<p class="s"><code>/mcp</code> → okihai → Authenticate</p>`),
@@ -103,5 +103,5 @@ export function guideHtml({ t }: Ui, mcp: string, worker: string, ns: string, cl
 <textarea id="${id}" class="guide" readonly spellcheck="false" aria-label="${title}">${esc(text)}</textarea>
 <p style="margin:6px 0 0"><button type="button" class="sm" data-copyfrom="${id}">${t('コピー', 'Copy')}</button></p></details>`;
   const muse = /muse/i.test(clientName); // For unknown clients, show the short one (can subscribe) first
-  return box('p-sub', t('イベントを購読できる（ChatGPT など）', 'Can subscribe to events (ChatGPT and others)'), subscribe(t, mcp, worker, ns), !muse) + box('p-listen', t('購読できない（Muse など）', 'Cannot subscribe (Muse and others)'), listener(t, mcp, worker, ns), muse);
+  return box('p-sub', t('イベントを購読できる（ChatGPT (Dots) など）', 'Can subscribe to events (ChatGPT (Dots) and others)'), subscribe(t, mcp, worker, ns), !muse) + box('p-listen', t('購読できない（Muse など）', 'Cannot subscribe (Muse and others)'), listener(t, mcp, worker, ns), muse);
 }
