@@ -20,7 +20,7 @@ A job belongs to one namespace and goes `queued → running → done / failed` (
   | `read` | Read | See jobs and results, whoever created them | `get_job`, `list_jobs` | `job.finished` |
   | `work` | Work | See jobs addressed to it, claim them and return results | `get_job` and `list_jobs` (its own jobs), `claim_job`, `heartbeat_job`, `create_output_upload`, `submit_result` | `job.queued` |
 
-- The consent page and the admin pages (**Connections** → a connection) edit permissions as rows of namespace, scope (this name and everything below / this name only / only below it) and operations, and turn them into `<pattern>:<operation>` on save. Both explain how permissions work
+- The consent page and the admin pages (**Connections** → a connection) edit permissions as rows of namespace, scope (this name and everything below / this name only / only below it) and operations, and turn them into `<pattern>:<operation>` on save.
 - When granting access, the owner decides the **worker name** (such as `dots`; empty for a connection that only creates jobs) and the permissions. They are not chosen through the OAuth `scope`, because some clients cannot choose one. The `scope` of the token response contains `ns:<pattern>:<operation>`
 - Granting takes the owner's GitHub login twice: once to see the consent page (skipped if already logged in to the admin pages), and once to confirm the approval
 - Jobs in namespaces without permission are treated as missing; not even their existence is shown

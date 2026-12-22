@@ -1,4 +1,4 @@
-// Explains permissions and edits them row by row (shared by the admin and consent pages). Works without JavaScript.
+// Edits permissions row by row (shared by the admin and consent pages). Works without JavaScript.
 // Internally a permission is "<pattern>:<operation>", where the pattern is "team" (that name only) or "team/*" (everything below, not team itself).
 // The pages show rows of namespace, scope and operation checkboxes, and turn them into that notation on save.
 import type { Msg, Ui } from './lang';
@@ -7,26 +7,14 @@ import { type Op, OPS, parsePerms, validNamespace } from './perm';
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-export const OP_INFO: Record<Op, { label: Msg; does: Msg; tools: Msg; event: Msg | null }> = {
-  create: { label: ['頼む', 'Create'], does: ['ジョブを出す・キャンセルする', 'Create and cancel jobs'], tools: ['create_job, start_job, cancel_job', 'create_job, start_job, cancel_job'], event: null },
-  read: { label: ['見る', 'Read'], does: ['ジョブと結果を見る（だれのジョブでも）', 'See jobs and results, whoever created them'], tools: ['get_job, list_jobs', 'get_job, list_jobs'], event: ['job.finished（ジョブが終わった・失敗した）', 'job.finished (a job finished or failed)'] },
-  work: { label: ['引き受ける', 'Work'], does: ['自分（ワーカー名）宛てのジョブを見て、引き受け、結果を返す', 'See jobs addressed to its worker name, claim them and return results'], tools: ['get_job・list_jobs（自分宛てだけ）, claim_job, heartbeat_job, create_output_upload, submit_result', 'get_job and list_jobs (its own jobs only), claim_job, heartbeat_job, create_output_upload, submit_result'], event: ['job.queued（自分宛てのジョブが来た）', 'job.queued (a job arrived for it)'] },
+const OP_INFO: Record<Op, { label: Msg; does: Msg }> = {
+  create: { label: ['頼む', 'Create'], does: ['ジョブを出す・キャンセルする', 'create and cancel jobs'] },
+  read: { label: ['見る', 'Read'], does: ['だれのジョブでも見る', 'see jobs, whoever created them'] },
+  work: { label: ['引き受ける', 'Work'], does: ['自分宛てのジョブをやって、結果を返す', 'do the jobs addressed to it'] },
 };
 
 type Scope = 'tree' | 'exact' | 'below';
 const SCOPE_LABEL: Record<Scope, Msg> = { tree: ['この名前と、その下すべて', 'This name and everything below'], exact: ['この名前だけ', 'This name only'], below: ['その下だけ（この名前自身は含まない）', 'Only below it (not the name itself)'] };
-
-/** "How permissions work" (folded). */
-export function permHelpHtml(u: Ui, open = false): string {
-  const { t } = u;
-  const rows = OPS.map((op) => `<tr><td><b>${t(...OP_INFO[op].label)}</b> <code>${op}</code></td><td>${esc(t(...OP_INFO[op].does))}<br><small>tool: ${esc(t(...OP_INFO[op].tools))}</small>${OP_INFO[op].event ? `<br><small>${t('イベント', 'event')}: ${esc(t(...OP_INFO[op].event!))}</small>` : ''}</td></tr>`).join('');
-  return `<details class="more"${open ? ' open' : ''}><summary>${t('権限のしくみ', 'How permissions work')}</summary><div class="card">
-<p style="margin-top:0">${t('権限は「<b>どのネームスペースで</b>」×「<b>何をしてよいか</b>」の組です。ネームスペースはジョブの置き場の名前で、<code>team</code>、<code>team/research</code> のように <code>/</code> で階層にできます。権限のない置き場のジョブは、見えません。', 'A permission is <b>which namespace</b> × <b>what is allowed</b>. A namespace is the name of a place for jobs, nested with <code>/</code>: <code>team</code>, <code>team/research</code>. Jobs in places without permission are invisible.')}</p>
-<table>${rows}</table>
-<p>${t('範囲', 'Scope')}: <b>${t(...SCOPE_LABEL.tree)}</b>${t('（ふつうはこれ）、', ' (the usual choice), ')}<b>${t(...SCOPE_LABEL.exact)}</b>${t('、', ', ')}<b>${t(...SCOPE_LABEL.below)}</b></p>
-<p style="margin-bottom:0">${t('「引き受ける」には、接続の名前（<b>ワーカー名</b>）が要ります。持ち主が付ける名前で、頼む側はこれを宛先にジョブを出します。クライアントの名乗り（接続名）は自己申告で重なることもあるので、宛先には使いません。', '“Work” needs a name for the connection (the <b>worker name</b>). You choose it, and jobs are addressed to it. The name a client reports for itself is unverified and can clash, so it is not used as an address.')}</p>
-<p class="s" style="margin-bottom:0">${t('内部の表記: <code>example:create</code>（その名前だけ）、<code>example/*:create</code>（その下だけ）。トークンの scope には <code>ns:example:create</code> の形で載ります。', 'Internal notation: <code>example:create</code> (that name only), <code>example/*:create</code> (only below it). Token scopes look like <code>ns:example:create</code>.')}</p></div></details>`;
-}
 
 /** The role label for a set of permissions (for lists). */
 export function roleOf(perms: string[]): 'requester' | 'worker' | 'both' | 'custom' | 'none' {
@@ -81,7 +69,7 @@ export function permRowsHtml({ t }: Ui, perms: string[], blank = 1): string {
 <select name="row_scope_${i}" ${t('aria-label="範囲"', 'aria-label="Scope"')}>${(Object.keys(SCOPE_LABEL) as Scope[]).map((s) => `<option value="${s}"${r.scope === s ? ' selected' : ''}>${esc(t(...SCOPE_LABEL[s]))}</option>`).join('')}</select>
 <span class="ops">${OPS.map((op) => `<label title="${esc(t(...OP_INFO[op].does))}"><input type="checkbox" name="row_op_${i}" value="${op}"${r.ops.has(op) ? ' checked' : ''}>${t(...OP_INFO[op].label)}</label>`).join('')}</span>
 </div>`;
-  return `${all.map(line).join('')}<p class="help" style="margin:4px 0 10px">${t('チェックをすべて外すと、その行は消えます。', 'A row with nothing checked is removed.')}</p>`;
+  return `${all.map(line).join('')}<p class="help" style="margin:4px 0 10px">${OPS.map((op) => `<b>${t(...OP_INFO[op].label)}</b>: ${t(...OP_INFO[op].does)}`).join(t('。', '. '))}${t('。', '. ')}${t('チェックをすべて外すと、その行は消えます。', 'A row with nothing checked is removed.')}</p>`;
 }
 
 /** Builds the permissions from the rows of the form. null if there are no rows (the old form with a perms textarea). */

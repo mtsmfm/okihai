@@ -309,8 +309,8 @@ check('admin: Origin null cross-site rejected', (await A(`/admin/grants/${otherG
 check('admin: Origin null without Sec-Fetch-Site rejected', (await A(`/admin/grants/${otherGrant}/update`, { method: 'POST', headers: { origin: 'null', 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf, worker: '', perms: 'elsewhere:read' }) })).status === 403);
 check('admin: invalid perms rejected', (await post(`/admin/grants/${otherGrant}/update`, { csrf, worker: '', perms: 'bad perm' })).status === 400);
 check('other had create_job', (await names(other)).includes('create_job'));
-check('admin: grants page explains permissions', ['権限のしくみ', '頼む', '見る', '引き受ける', 'claim_job', 'job.finished', 'その下すべて'].every((x) => grantsHtml.includes(x)));
-check('admin: grant page has the editor', ['権限のしくみ', 'name="row_ns_0"', 'いまできること', `action="/admin/grants/${otherGrant}/update"`].every((x) => otherPage.includes(x)), otherPage.slice(0, 300));
+check('admin: grants page summarizes permissions', ['頼む', '見る', '引き受ける', 'の下だけ'].every((x) => grantsHtml.includes(x)));
+check('admin: grant page has the editor', ['だれのジョブでも見る', 'name="row_ns_0"', 'いまできること', `action="/admin/grants/${otherGrant}/update"`].every((x) => otherPage.includes(x)), otherPage.slice(0, 300));
 check('admin: worker grants are listed by worker name', grantsHtml.includes('data-client="dots"><div class="main"><div class="t">dots</div>') && grantsHtml.includes('クライアント: dots'));
 check('admin: grant page 404 for unknown', (await A('/admin/grants/00000000-0000-0000-0000-000000000000')).status === 404);
 const rowsPost = (pairs) => A(`/admin/grants/${otherGrant}/update`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams([['csrf', csrf], ...pairs]) });
@@ -460,7 +460,7 @@ check('top page script keeps \\s in every whitespace regex', (topScript.match(/r
 check('top page has format hints for the GitHub credentials', topHtml.includes('data-hint="GITHUB_CLIENT_ID"') && topScript.includes('英数字 20 文字') && topScript.includes('16 進数 40 文字'));
 // Roles on the consent page (requester, worker, both)
 const roleConsentHtml = await (await fetch(`${BASE}/authorize?${new URLSearchParams({ response_type: 'code', client_id: (await (await fetch(`${BASE}/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'look', redirect_uris: ['http://127.0.0.1:53682/callback'], token_endpoint_auth_method: 'none' }) })).json()).client_id, redirect_uri: 'http://127.0.0.1:53682/callback', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256', state: 's', scope: 'offline_access' })}`, { headers: { cookie: ck } })).text();
-check('consent page has the permission help and row editor', roleConsentHtml.includes('権限のしくみ') && roleConsentHtml.includes('name="row_ns_0"') && roleConsentHtml.includes('heartbeat_job'));
+check('consent page has the row editor', roleConsentHtml.includes('だれのジョブでも見る') && roleConsentHtml.includes('name="row_ns_0"'));
 check('consent page offers roles and explains operations', ['value="requester"', 'value="worker"', 'value="both"', 'value="custom"', 'create', 'read', 'work'].every((x) => roleConsentHtml.includes(x)), roleConsentHtml.slice(0, 200));
 const roleAsker = await connect('role-requester', '', [], { role: 'requester', ns: 'roles' });
 const roleDoer = await connect('role-worker', 'rolew', [], { role: 'worker', ns: 'roles' });
@@ -710,8 +710,9 @@ const consentUrl = `${BASE}/authorize?${new URLSearchParams({ response_type: 'co
 for (const extra of [{ role: 'worker', ns: 'team' }, { role: 'both', ns: 'team' }, { role: 'custom', row_ns_0: 'team', row_scope_0: 'tree', row_op_0: 'work' }]) {
   const pg = await fetch(consentUrl, { headers: { cookie: ownerCookie } }); const tx = await pg.text();
   const cks = [ownerCookie, ...pg.headers.getSetCookie().map((c) => c.split(';')[0])].join('; ');
-  const res = await fetch(`${BASE}/authorize`, { method: 'POST', redirect: 'manual', headers: { cookie: cks }, body: new URLSearchParams({ handle: /name="handle" value="([^"]+)"/.exec(tx)[1], decision: 'approve', worker: '', ...extra }) });
-  check(`consent: ${extra.role} without a worker name is refused`, res.status === 400 && (await res.text()).includes('ワーカー名が要ります'), String(res.status));
+  const res = await fetch(consentUrl, { method: 'POST', redirect: 'manual', headers: { cookie: cks }, body: new URLSearchParams({ handle: /name="handle" value="([^"]+)"/.exec(tx)[1], decision: 'approve', worker: '', ...extra }) });
+  const errText = await res.text(); const backTo = /<a class="btn" href="([^"]+)"/.exec(errText)?.[1].replaceAll('&#38;', '&');
+  check(`consent: ${extra.role} without a worker name is refused, with a way back`, res.status === 400 && errText.includes('ワーカー名が要ります') && backTo === consentUrl.slice(BASE.length), `${res.status} ${backTo}`);
   if (extra.role === 'worker') check('consent: every script on the page is allowed by the CSP', [...tx.matchAll(/<script>([^<]*)<\/script>/g)].length === 2 && [...tx.matchAll(/<script>([^<]*)<\/script>/g)].every(([, x]) => pg.headers.get('content-security-policy').includes(createHash('sha256').update(x).digest('base64'))));
 }
 check('setup: nothing to enter for files', setupHtml.includes('GITHUB_CLIENT_ID') && !setupHtml.includes('R2'));

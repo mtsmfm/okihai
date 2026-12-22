@@ -7,22 +7,38 @@ import { parsePerms, permScope, validNamespace } from './perm';
 import { devAuth, ownerId, publicBase, whyDenied } from './origin';
 import { adminCallback, adminFetch, adminLogin, isOwnerSession } from './admin';
 import { NS_LIST, nsDatalist, nsNames } from './nsview';
-import { permHelpHtml, permRowsHtml, permsFromRows } from './permui';
+import { permRowsHtml, permsFromRows } from './permui';
 import { revokeGrantFully } from './revoke';
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Show the fields that fit the role (browsers without :has show all of them)
 const CONSENT_CSS = `.who{display:grid;gap:2px}form:has([name=role][value=requester]:checked) .wk{display:none}
 form:has([name=role][value=custom]:checked) .simple{display:none}form:has([name=role]:not([value=custom]):checked) .custom{display:none}
-.old{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:14px}.old input{margin-top:4px}
-.must{display:none}form:has(#worker:required) .must{display:inline}`;
-// A worker cannot be asked without a name, so the browser asks for it before going on (checked again on the server). The hash is for the CSP
-const NAME_JS = "{const f=document.getElementById('consent'),w=f.elements.worker,s=()=>{const r=f.elements.role.value;w.required=r==='custom'?[...f.querySelectorAll('[name^=row_op_][value=work]:checked')].some((c)=>f.elements[c.name.replace('op','ns')].value.trim()):r!=='requester'};f.addEventListener('input',s);addEventListener('pageshow',s);s()}";
-const NAME_JS_CSP = "'sha256-YixAm1IxI9ttGSxrayD5a1Aq8ikVRdkuC9QypJw+/lI='";
+.old{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:14px}.old input{margin-top:4px;flex:none}
+.must{display:none}form:has(#worker:required) .must{display:inline}
+.need{display:none;margin:10px 0 0;color:var(--warn);font-size:14px}form:has(#worker:required:placeholder-shown) .need.w,form.noperm .need.p,form:has(#ns:required:placeholder-shown) .need.n,form:has(input:invalid:not(:placeholder-shown)) .need.f{display:block}
+input:invalid:not(:placeholder-shown){border-color:var(--bad)}button:disabled{opacity:.45;cursor:not-allowed}`;
+// “Allow” stays disabled until everything needed is filled in (checked again on the server). The hash of the script is for the CSP
+const FORM_JS = `
+{ const f = document.getElementById('consent'), w = f.elements.worker, ns = f.elements.ns;
+  const rows = () => [...f.querySelectorAll('[name^=row_op_]:checked')].filter((c) => f.elements[c.name.replace('op', 'ns')].value.trim());
+  const sync = () => {
+    const role = f.elements.role.value, custom = role === 'custom';
+    ns.disabled = custom; ns.required = !custom;
+    for (const x of f.querySelectorAll('.custom input, .custom select')) x.disabled = !custom;
+    const picked = custom ? rows() : [];
+    w.required = custom ? picked.some((c) => c.value === 'work') : role !== 'requester';
+    w.disabled = role === 'requester';
+    f.classList.toggle('noperm', custom && !picked.length);
+    f.querySelector('[value=approve]').disabled = !f.checkValidity() || (custom && !picked.length);
+  };
+  f.addEventListener('input', sync); addEventListener('pageshow', sync); sync(); }
+`;
+const FORM_JS_CSP = "'sha256-tBys4myBfN3BYhh5TptP/3TS+8CT7qo2/+UfCjkRHLY='";
 const html = (u: Ui, body: string, headers?: Headers, status = 200) => {
   const h = new Headers(headers); h.set('content-type', 'text/html; charset=utf-8');
   // No form-action: approving redirects on to GitHub and to the client
-  h.set('content-security-policy', `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${LANG_JS_CSP} ${NAME_JS_CSP}; base-uri 'none'; frame-ancestors 'none'`);
+  h.set('content-security-policy', `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${LANG_JS_CSP} ${FORM_JS_CSP}; base-uri 'none'; frame-ancestors 'none'`);
   h.set('x-content-type-options', 'nosniff'); h.set('cache-control', 'no-store');
   return new Response(shell(u, { title: u.t('okihai への接続', 'Connect to okihai'), narrow: true, body: /<h1/.test(body) ? body : `<h1>okihai</h1><div class="card">${body}</div>`, head: `<style>${CONSENT_CSS}</style>` }), { status, headers: h });
 };
@@ -92,7 +108,7 @@ ${role('both', t('両方', 'Both'), t('頼むことも、引き受けること�
 ${role('custom', t('細かく決める', 'Custom'), t('ネームスペースと操作を 1 つずつ選ぶ', 'Choose each namespace and operation'), !!prev)}
 </div>
 <div class="simple">
-<label class="f" for="ns">${t('ネームスペース', 'Namespace')}</label><input id="ns" name="ns" list="${NS_LIST}" value="${esc(ns)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*">
+<label class="f" for="ns">${t('ネームスペース', 'Namespace')}</label><input id="ns" name="ns" placeholder="team" list="${NS_LIST}" value="${esc(ns)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*">
 <p class="help">${t(`ジョブの置き場の名前。頼む側と引き受ける側で同じにします。迷ったらこのまま（<code>${esc(ns)}/research</code> など、その下も含みます）。`, `The name of the place for jobs. Use the same one for requesters and workers. If unsure, leave it (names below it, like <code>${esc(ns)}/research</code>, are included).`)}</p>
 </div>
 <div class="wk">
@@ -101,14 +117,19 @@ ${role('custom', t('細かく決める', 'Custom'), t('ネームスペースと�
 </div>
 <div class="custom"><h2>${t('権限', 'Permissions')}</h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, prev?.perms ?? [], 2)}</div></div>
 ${same.length ? `<label class="old"><input type="checkbox" name="revoke_old" value="1" checked><span>${t(`同じ接続元の古い許可（${same.length} 件）を取り消す`, `Revoke the old connections from the same client (${same.length})`)}<br><small class="s">${t('つなぎ直しのたびに許可が増えるのを防ぎます。', 'Keeps connections from piling up each time you reconnect. ')}${same.map((g) => `${esc(new Date(g.createdAt).toISOString().slice(0, 10))} · ${esc(g.perms.join(', '))}`).join(' / ')}</small></span></label>` : ''}
+<div aria-live="polite"><p class="need w">${t('ワーカー名を入れると、許可できます。', 'Enter a worker name to allow this.')}</p>
+<p class="need n">${t('ネームスペースを入れると、許可できます。', 'Enter a namespace to allow this.')}</p>
+<p class="need p">${t('ネームスペースを書き、操作を 1 つ以上選ぶと、許可できます。', 'Enter a namespace and choose at least one operation to allow this.')}</p>
+<p class="need f">${t('赤い枠の欄を直してください（半角の小文字・数字・ハイフン）。', 'Correct the field with the red border (lowercase letters, digits and hyphens).')}</p></div>
 <div class="actions"><button class="pri" name="decision" value="approve">${t('許可して GitHub でログイン', 'Allow and sign in with GitHub')}</button><button class="ghost" name="decision" value="deny" formnovalidate>${t('拒否', 'Deny')}</button></div>
 <p class="help">${t('権限は、あとから管理画面で変えられます。', 'You can change permissions later in the admin page. ')}<span class="wk">${t('つないだあと、管理画面の「接続」にある案内をワーカーに貼ると、ジョブに気づくようになります。', 'After connecting, paste the guide from “Connections” in the admin page into the worker so that it notices jobs.')}</span></p>
-${permHelpHtml(u)}
-</form><script>${NAME_JS}</script>`, consent.headers);
+</form><script>${FORM_JS}</script>`, consent.headers);
       }
 
       if (url.pathname === '/authorize' && request.method === 'POST') {
-        if (!(await isOwnerSession(env, request, base))) return html(u, `<p>${t('ログインの期限が切れました。クライアントからつなぎ直してください。', 'Your login has expired. Connect again from the client.')}</p>`, undefined, 401);
+        // The form posts to its own URL, so this opens the consent page again
+        const again = (msg: string, status = 400) => html(u, `<p>${msg}</p><p><a class="btn" href="${esc(url.pathname + url.search)}">${t('← 戻ってやり直す', '← Go back and try again')}</a></p>`, undefined, status);
+        if (!(await isOwnerSession(env, request, base))) return again(t('ログインの期限が切れました。', 'Your login has expired.'), 401);
         const f = await request.formData();
         const handle = String(f.get('handle'));
         if (f.get('decision') !== 'approve') {
@@ -117,22 +138,22 @@ ${permHelpHtml(u)}
         }
         const role = String(f.get('role') ?? 'custom'); // Except for 'custom', build the permissions from the namespace and role
         let worker = String(f.get('worker') ?? '').trim();
-        if (worker && !/^[a-z0-9-]+$/.test(worker)) return html(u, `<p>${t('ワーカー名が正しくありません。戻ってやり直してください。', 'Invalid worker name. Go back and try again.')}</p>`, undefined, 400);
+        if (worker && !/^[a-z0-9-]+$/.test(worker)) return again(t('ワーカー名が正しくありません。', 'Invalid worker name.'));
         const rows = permsFromRows(f); // The row editor (or the old one-per-line form)
-        if (rows?.bad.length) return html(u, `<p>${t(`ネームスペースが正しくありません: ${esc(rows.bad.join(', '))}。戻ってやり直してください。`, `Invalid namespace: ${esc(rows.bad.join(', '))}. Go back and try again.`)}</p>`, undefined, 400);
+        if (rows?.bad.length) return again(`${t(`ネームスペースが正しくありません: ${esc(rows.bad.join(', '))}。`, `Invalid namespace: ${esc(rows.bad.join(', '))}.`)}`);
         let lines = rows ? rows.lines : String(f.get('perms') ?? '').split('\n');
         if (role !== 'custom') {
           const ops = ({ requester: ['create', 'read'], worker: ['work'], both: ['create', 'read', 'work'] } as Record<string, string[]>)[role];
           const ns = String(f.get('ns') ?? '').trim();
-          if (!ops) return html(u, `<p>${t('役割が正しくありません。戻ってやり直してください。', 'Invalid role. Go back and try again.')}</p>`, undefined, 400);
-          if (!validNamespace(ns)) return html(u, `<p>${t('ネームスペースが正しくありません（半角の小文字・数字・ハイフンを、/ でつなぎます）。戻ってやり直してください。', 'Invalid namespace (lowercase letters, digits and hyphens, joined with /). Go back and try again.')}</p>`, undefined, 400);
+          if (!ops) return again(t('役割が正しくありません。', 'Invalid role.'));
+          if (!validNamespace(ns)) return again(t('ネームスペースが正しくありません（半角の小文字・数字・ハイフンを、/ でつなぎます）。', 'Invalid namespace (lowercase letters, digits and hyphens, joined with /).'));
           if (role === 'requester') worker = ''; // a requester has no name to be addressed by
           lines = ops.flatMap((op) => [`${ns}:${op}`, `${ns}/*:${op}`]);
         }
         const { perms, bad } = parsePerms(lines);
-        if (bad.length) return html(u, `<p>${t('権限が正しくありません: ', 'Invalid permissions: ')}${esc(bad.join(', '))}</p>`, undefined, 400);
-        if (!worker && perms.some((p) => p.op === 'work')) return html(u, `<p>${t('引き受ける側には、ワーカー名が要ります。戻ってやり直してください。', 'A worker needs a worker name. Go back and try again.')}</p>`, undefined, 400);
-        if (!perms.length) return html(u, `<p>${t('権限が 1 つもありません。', 'There are no permissions.')}</p>`, undefined, 400);
+        if (bad.length) return again(`${t('権限が正しくありません: ', 'Invalid permissions: ')}${esc(bad.join(', '))}`);
+        if (!worker && perms.some((p) => p.op === 'work')) return again(t('引き受ける側には、ワーカー名が要ります。', 'A worker needs a worker name.'));
+        if (!perms.length) return again(t('権限が 1 つもありません。', 'There are no permissions.'));
         const approved = await oauth.approveConsent(request, handle);
         const cd = await oauth.describeConsent(approved.request);
         const clientName = nameOf(cd.clientName);

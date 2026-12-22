@@ -4,7 +4,7 @@ import { LANG_JS_CSP, langSwitch, type Msg, type Ui, uiOf } from './lang';
 import { workersFor } from './grants';
 import { clientsHtml, CONNECT_CSS, copyJs, guideHtml } from './connect';
 import { revokeGrantFully } from './revoke';
-import { permHelpHtml, permRowsHtml, permSummary, permsFromRows, roleOf } from './permui';
+import { permRowsHtml, permSummary, permsFromRows, roleOf } from './permui';
 import { ago, kindLabel, KIND, mediaOf, PREVIEW_MAX, shell, STATUS, statusBadge, when } from './ui';
 import { nsDatalist, nsNames, nsTableHtml } from './nsview';
 import { objectKey, validFileName, sendObject } from './files';
@@ -302,8 +302,7 @@ ${act}
     const claims = await board.adminLastClaims();
     return page(u, t('接続', 'Connections'), `${url.searchParams.get('revoked') ? `<p class="note">${t('接続を取り消しました。', 'The connection was revoked.')}</p>` : ''}<div class="bar"><a class="btn pri" href="/admin/connect">${t('＋ 接続を追加', '+ Add a connection')}</a></div>
 ${gs.length ? `${nsTableHtml(u, gs, await board.adminNsJobs())}<h2>${t('接続の一覧', 'All connections')}</h2>` : ''}<ul class="list">${gs.map((g) => `<li><a class="it" href="/admin/grants/${esc(g.key)}" data-client="${esc(g.clientName)}"><div class="main"><div class="t">${esc(g.worker ?? g.clientName)}</div>
-<div class="m"><span>${t(...ROLE_LABEL[roleOf(g.perms)])}</span>${g.worker ? `<span>${t('クライアント: ', 'Client: ')}${esc(g.clientName)}</span>` : ''}<span>${permSummary(u, g.perms).replace(/<\/?b>/g, '')}</span></div></div><div class="r">${g.worker && !claims[g.key] ? `<span class="badge">${t('未確認', 'Not checked')}</span>` : ''}<span class="s">${g.usedAt ? `${t('最後に使用: ', 'Last used: ')}${ago(u, g.usedAt, now)}` : t('未使用', 'Not used')}</span></div></a></li>`).join('') || `<li class="empty">${t('接続はまだありません', 'No connections yet')}</li>`}</ul>
-${permHelpHtml(u)}`, s.csrf, 200, {}, { here: '/admin/grants' });
+<div class="m"><span>${t(...ROLE_LABEL[roleOf(g.perms)])}</span>${g.worker ? `<span>${t('クライアント: ', 'Client: ')}${esc(g.clientName)}</span>` : ''}<span>${permSummary(u, g.perms).replace(/<\/?b>/g, '')}</span></div></div><div class="r">${g.worker && !claims[g.key] ? `<span class="badge">${t('未確認', 'Not checked')}</span>` : ''}<span class="s">${g.usedAt ? `${t('最後に使用: ', 'Last used: ')}${ago(u, g.usedAt, now)}` : t('未使用', 'Not used')}</span></div></a></li>`).join('') || `<li class="empty">${t('接続はまだありません', 'No connections yet')}</li>`}</ul>`, s.csrf, 200, {}, { here: '/admin/grants' });
   }
 
   const gm = path.match(/^\/admin\/grants\/([0-9a-f-]{36})$/);
@@ -324,8 +323,7 @@ ${workerSetup(u, g, claims[g.key], now, s.csrf, `${base}/mcp`)}
 <p class="help">${t('ジョブの宛先になる名前。頼むだけなら空。', 'Jobs are addressed to this name. Leave it empty for a requester.')}</p>
 <h2>${t('権限', 'Permissions')}</h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, g.perms)}</div>${nsDatalist(nsNames(all))}
 <div class="actions"><button class="pri">${t('保存', 'Save')}</button><span class="spacer"></span><a class="btn danger" href="/admin/grants/${esc(g.key)}/revoke">${t('接続を取り消す…', 'Revoke the connection…')}</a></div></form>
-${subs.length ? `<h2>${t('購読', 'Subscriptions')} <a class="s" href="/admin/subs">${t('すべて', 'All')}</a></h2>${subsHtml(u, subs, now)}` : ''}
-${permHelpHtml(u)}`, s.csrf, 200, {}, { here: '/admin/grants', noH1: true, copy: true });
+${subs.length ? `<h2>${t('購読', 'Subscriptions')} <a class="s" href="/admin/subs">${t('すべて', 'All')}</a></h2>${subsHtml(u, subs, now)}` : ''}`, s.csrf, 200, {}, { here: '/admin/grants', noH1: true, copy: true });
   }
 
   if (path === '/admin/subs') {
