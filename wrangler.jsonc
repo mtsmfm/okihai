@@ -1,0 +1,27 @@
+{
+  "name": "okihai",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-12-01",
+  // global_fetch_strictly_public: fetch CIMD documents (client_id as a URL) from public addresses only
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Settings (OWNER_GITHUB_ID, R2_BUCKET_NAME and so on) are set as secrets. See docs/deploy.md for the list.
+  // Only to pin the public URL to a custom domain, add "vars": { "PUBLIC_URL": "https://okihai.example.com" }.
+  // Without it the request's origin is used (works as is on workers.dev).
+
+  // R2 bucket for files. Create it before deploying: `wrangler r2 bucket create okihai-files` (the deploy fails without it).
+  // If you do not use file transfer, you can remove this line (r2_buckets).
+  // To use another bucket name, change bucket_name here and the secret R2_BUCKET_NAME together.
+  // For files, also set the secrets R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY (read and write for this bucket only)
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "okihai-files" }],
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+  // Without an id, wrangler creates and binds a KV namespace on the first deploy
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Per-IP limits on the OAuth endpoints anyone can call (src/limit.ts). period can only be 10 or 60 (seconds).
+  // namespace_id is a number unique within your account. Another Worker in the same account with the same number shares the count
+  "ratelimits": [
+    { "name": "RL_REGISTER", "namespace_id": "5317001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_AUTHORIZE", "namespace_id": "5317002", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_TOKEN", "namespace_id": "5317003", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

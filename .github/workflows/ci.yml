@@ -1,0 +1,29 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - name: e2e (wrangler dev, with test settings that skip the GitHub login on localhost)
+        env:
+          BASE: http://127.0.0.1:8787
+        run: |
+          cp test/dev.vars .dev.vars
+          npx wrangler dev --ip 127.0.0.1 --port 8787 > dev.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf "$BASE/.well-known/oauth-authorization-server" >/dev/null && ok=1 && break
+            sleep 1
+          done
+          if [ -z "$ok" ]; then echo "wrangler dev did not start"; cat dev.log; exit 1; fi
+          npm test || { echo '--- dev.log ---'; tail -50 dev.log; exit 1; }
