@@ -38,6 +38,7 @@ pre{font:13px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wr
 input,select,textarea{font:inherit;font-size:15px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
 input[type=checkbox],input[type=radio]{accent-color:var(--acc);width:auto;margin:0}
+fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0}
 label.f{display:block;font-weight:600;font-size:14px;margin:14px 0 4px}
 label.f+input,label.f+select{width:100%}
 .help{color:var(--soft);font-size:13px;margin:4px 0 0}

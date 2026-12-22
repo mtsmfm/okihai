@@ -318,10 +318,10 @@ ${url.searchParams.get('saved') ? `<p class="note" style="border-color:var(--acc
 <div class="card"><b>${t('いまできること', 'What it can do now')}</b><p style="margin:4px 0 0">${permSummary(u, g.perms)}</p></div>
 ${workerSetup(u, g, claims[g.key], now, s.csrf, `${base}/mcp`)}
 <form method="post" action="/admin/grants/${esc(g.key)}/update"><input type="hidden" name="csrf" value="${s.csrf}">
-<h2>${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span></h2>
-<input name="worker" value="${esc(g.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}" aria-label="${t('この接続の名前（ワーカー名）', 'Name of this connection (worker name)')}" style="width:16rem">
-<p class="help">${t('ジョブの宛先になる名前。頼むだけなら空。', 'Jobs are addressed to this name. Leave it empty for a requester.')}</p>
-<h2>${t('権限', 'Permissions')}</h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, g.perms)}</div>${nsDatalist(nsNames(all))}
+<h2><label for="worker">${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span></label></h2>
+<input id="worker" aria-describedby="worker-help" autocomplete="off" autocapitalize="none" spellcheck="false" name="worker" value="${esc(g.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}" style="width:16rem">
+<p class="help" id="worker-help">${t('ジョブの宛先になる名前。頼むだけなら空。', 'Jobs are addressed to this name. Leave it empty for a requester.')}</p>
+<fieldset aria-describedby="perm-help"><legend><h2>${t('権限', 'Permissions')}</h2></legend><div class="card" style="padding:4px 16px">${permRowsHtml(u, g.perms)}</div></fieldset>${nsDatalist(nsNames(all))}
 <div class="actions"><button class="pri">${t('保存', 'Save')}</button><span class="spacer"></span><a class="btn danger" href="/admin/grants/${esc(g.key)}/revoke">${t('接続を取り消す…', 'Revoke the connection…')}</a></div></form>
 ${subs.length ? `<h2>${t('購読', 'Subscriptions')} <a class="s" href="/admin/subs">${t('すべて', 'All')}</a></h2>${subsHtml(u, subs, now)}` : ''}`, s.csrf, 200, {}, { here: '/admin/grants', noH1: true, copy: true });
   }

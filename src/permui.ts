@@ -64,12 +64,12 @@ export const MAX_ROWS = 20;
 export function permRowsHtml({ t }: Ui, perms: string[], blank = 1): string {
   const rows = toRows(perms);
   const all = [...rows, ...Array.from({ length: blank }, () => ({ ns: '', scope: 'tree' as Scope, ops: new Set<Op>() }))].slice(0, MAX_ROWS);
-  const line = (r: (typeof all)[number], i: number) => `<div class="prow">
-<input name="row_ns_${i}" value="${esc(r.ns)}" list="${NS_LIST}" placeholder="${r.ns || i < rows.length ? '' : t('足すときは名前を入力（例: team）', 'Type a name to add (e.g. team)')}" pattern="[a-z0-9\\-]+(/[a-z0-9\\-]+)*" ${t('aria-label="ネームスペース"', 'aria-label="Namespace"')}>
+  const line = (r: (typeof all)[number], i: number) => `<fieldset class="prow" aria-label="${t(`${i + 1} 行目`, `Row ${i + 1}`)}">
+<input autocomplete="off" autocapitalize="none" spellcheck="false" name="row_ns_${i}" value="${esc(r.ns)}" list="${NS_LIST}" placeholder="${r.ns || i < rows.length ? '' : t('足すときは名前を入力（例: team）', 'Type a name to add (e.g. team)')}" pattern="[a-z0-9\\-]+(/[a-z0-9\\-]+)*" ${t('aria-label="ネームスペース"', 'aria-label="Namespace"')}>
 <select name="row_scope_${i}" ${t('aria-label="範囲"', 'aria-label="Scope"')}>${(Object.keys(SCOPE_LABEL) as Scope[]).map((s) => `<option value="${s}"${r.scope === s ? ' selected' : ''}>${esc(t(...SCOPE_LABEL[s]))}</option>`).join('')}</select>
 <span class="ops">${OPS.map((op) => `<label title="${esc(t(...OP_INFO[op].does))}"><input type="checkbox" name="row_op_${i}" value="${op}"${r.ops.has(op) ? ' checked' : ''}>${t(...OP_INFO[op].label)}</label>`).join('')}</span>
-</div>`;
-  return `${all.map(line).join('')}<p class="help" style="margin:4px 0 10px">${OPS.map((op) => `<b>${t(...OP_INFO[op].label)}</b>: ${t(...OP_INFO[op].does)}`).join(t('。', '. '))}${t('。', '. ')}${t('チェックをすべて外すと、その行は消えます。', 'A row with nothing checked is removed.')}</p>`;
+</fieldset>`;
+  return `${all.map(line).join('')}<p class="help" id="perm-help" style="margin:4px 0 10px">${OPS.map((op) => `<b>${t(...OP_INFO[op].label)}</b>: ${t(...OP_INFO[op].does)}`).join(t('。', '. '))}${t('。', '. ')}${t('チェックをすべて外すと、その行は消えます。', 'A row with nothing checked is removed.')}</p>`;
 }
 
 /** Builds the permissions from the rows of the form. null if there are no rows (the old form with a perms textarea). */

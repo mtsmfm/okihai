@@ -16,7 +16,7 @@ const CONSENT_CSS = `.who{display:grid;gap:2px}form:has([name=role][value=reques
 form:has([name=role][value=custom]:checked) .simple{display:none}form:has([name=role]:not([value=custom]):checked) .custom{display:none}
 .old{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:14px}.old input{margin-top:4px;flex:none}
 .must{display:none}form:has(#worker:required) .must{display:inline}
-.need{display:none;margin:10px 0 0;color:var(--warn);font-size:14px}form:has(#worker:required:placeholder-shown) .need.w,form.noperm .need.p,form:has(#ns:required:placeholder-shown) .need.n,form:has(input:invalid:not(:placeholder-shown)) .need.f{display:block}
+.need{display:none;margin:10px 0 0;color:var(--warn);font-size:14px}form:has(#worker:required:placeholder-shown) .need.w,form.noperm .need.p,form:has(#ns:enabled:placeholder-shown) .need.n,form:has(input:invalid:not(:placeholder-shown)) .need.f{display:block}
 input:invalid:not(:placeholder-shown){border-color:var(--bad)}button:disabled{opacity:.45;cursor:not-allowed}`;
 // “Allow” stays disabled until everything needed is filled in (checked again on the server). The hash of the script is for the CSP
 const FORM_JS = `
@@ -24,8 +24,7 @@ const FORM_JS = `
   const rows = () => [...f.querySelectorAll('[name^=row_op_]:checked')].filter((c) => f.elements[c.name.replace('op', 'ns')].value.trim());
   const sync = () => {
     const role = f.elements.role.value, custom = role === 'custom';
-    ns.disabled = custom; ns.required = !custom;
-    for (const x of f.querySelectorAll('.custom input, .custom select')) x.disabled = !custom;
+    ns.disabled = custom; f.querySelector('.custom').disabled = !custom;
     const picked = custom ? rows() : [];
     w.required = custom ? picked.some((c) => c.value === 'work') : role !== 'requester';
     w.disabled = role === 'requester';
@@ -34,7 +33,7 @@ const FORM_JS = `
   };
   f.addEventListener('input', sync); addEventListener('pageshow', sync); sync(); }
 `;
-const FORM_JS_CSP = "'sha256-tBys4myBfN3BYhh5TptP/3TS+8CT7qo2/+UfCjkRHLY='";
+const FORM_JS_CSP = "'sha256-cuPBxarpNn1lxDODVCNTj8gDcQ7wboXaUCcM3r1DQts='";
 const html = (u: Ui, body: string, headers?: Headers, status = 200) => {
   const h = new Headers(headers); h.set('content-type', 'text/html; charset=utf-8');
   // No form-action: approving redirects on to GitHub and to the client
@@ -100,22 +99,22 @@ export const authHandler = {
 <p class="note" style="margin-bottom:0">${d.redirectIsLoopback ? t('手元のアプリに権限を渡します。', 'This gives permissions to an app on your computer. ') : ''}${t('自分で始めたときだけ進めてください。', 'Continue only if you started this yourself.')}</p></div>
 <form method="post" id="consent">${nsDatalist(names)}
 <input type="hidden" name="handle" value="${esc(consent.handle)}">
-<h2>${t('この接続の役割', 'Role of this connection')}</h2>
+<fieldset><legend><h2>${t('この接続の役割', 'Role of this connection')}</h2></legend>
 <div class="roles">
 ${role('requester', t('頼む', 'Requester'), t('ジョブを出して、結果を受け取る（コーディングエージェントなど）', 'Creates jobs and receives results (a coding agent, for example)'), !prev)}
 ${role('worker', t('引き受ける', 'Worker'), t('頼まれたジョブをやって、結果を返す（Dots や Muse など）', 'Does the jobs it is asked to do and returns results (Dots or Muse, for example)'), false)}
 ${role('both', t('両方', 'Both'), t('頼むことも、引き受けることもする', 'Does both'), false)}
 ${role('custom', t('細かく決める', 'Custom'), t('ネームスペースと操作を 1 つずつ選ぶ', 'Choose each namespace and operation'), !!prev)}
-</div>
+</div></fieldset>
 <div class="simple">
-<label class="f" for="ns">${t('ネームスペース', 'Namespace')} <span class="badge b-warn">${t('必須', 'Required')}</span></label><input id="ns" name="ns" placeholder="team" list="${NS_LIST}" value="${esc(ns)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*">
-<p class="help">${t(`ジョブの置き場の名前。頼む側と引き受ける側で同じにします。迷ったらこのまま（<code>${esc(ns)}/research</code> など、その下も含みます）。`, `The name of the place for jobs. Use the same one for requesters and workers. If unsure, leave it (names below it, like <code>${esc(ns)}/research</code>, are included).`)}</p>
+<label class="f" for="ns">${t('ネームスペース', 'Namespace')} <span class="badge b-warn">${t('必須', 'Required')}</span></label><input id="ns" name="ns" required aria-describedby="ns-help" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="team" list="${NS_LIST}" value="${esc(ns)}" pattern="[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*">
+<p class="help" id="ns-help">${t(`ジョブの置き場の名前。頼む側と引き受ける側で同じにします。迷ったらこのまま（<code>${esc(ns)}/research</code> など、その下も含みます）。`, `The name of the place for jobs. Use the same one for requesters and workers. If unsure, leave it (names below it, like <code>${esc(ns)}/research</code>, are included).`)}</p>
 </div>
 <div class="wk">
-<label class="f" for="worker">${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span> <span class="badge b-warn must">${t('必須', 'Required')}</span></label><input id="worker" name="worker" value="${esc(prev?.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}">
-<p class="help">${t(`ジョブの宛先になる名前です。あなたが付けます（上の「${esc(clientName)}」はクライアントの名乗りで、別のものです）。半角の小文字・数字・ハイフン。`, `Jobs are addressed to this name. You choose it (“${esc(clientName)}” above is what the client calls itself, a different thing). Lowercase letters, digits and hyphens.`)}</p>
+<label class="f" for="worker">${t('この接続の名前', 'Name of this connection')} <span class="s">${t('（ワーカー名）', '(worker name)')}</span> <span class="badge b-warn must">${t('必須', 'Required')}</span></label><input id="worker" name="worker" aria-describedby="worker-help" autocomplete="off" autocapitalize="none" spellcheck="false" value="${esc(prev?.worker ?? '')}" pattern="[a-z0-9\\-]*" placeholder="${t('例: dots', 'e.g. dots')}">
+<p class="help" id="worker-help">${t(`ジョブの宛先になる名前です。あなたが付けます（上の「${esc(clientName)}」はクライアントの名乗りで、別のものです）。半角の小文字・数字・ハイフン。`, `Jobs are addressed to this name. You choose it (“${esc(clientName)}” above is what the client calls itself, a different thing). Lowercase letters, digits and hyphens.`)}</p>
 </div>
-<div class="custom"><h2>${t('権限', 'Permissions')} <span class="badge b-warn">${t('必須', 'Required')}</span></h2><div class="card" style="padding:4px 16px">${permRowsHtml(u, prev?.perms ?? [], 2)}</div></div>
+<fieldset class="custom" aria-describedby="perm-help"><legend><h2>${t('権限', 'Permissions')} <span class="badge b-warn">${t('必須', 'Required')}</span></h2></legend><div class="card" style="padding:4px 16px">${permRowsHtml(u, prev?.perms ?? [], 2)}</div></fieldset>
 ${same.length ? `<label class="old"><input type="checkbox" name="revoke_old" value="1" checked><span>${t(`同じ接続元の古い許可（${same.length} 件）を取り消す`, `Revoke the old connections from the same client (${same.length})`)}<br><small class="s">${t('つなぎ直しのたびに許可が増えるのを防ぎます。', 'Keeps connections from piling up each time you reconnect. ')}${same.map((g) => `${esc(new Date(g.createdAt).toISOString().slice(0, 10))} · ${esc(g.perms.join(', '))}`).join(' / ')}</small></span></label>` : ''}
 <div aria-live="polite"><p class="need w">${t('ワーカー名を入れると、許可できます。', 'Enter a worker name to allow this.')}</p>
 <p class="need n">${t('ネームスペースを入れると、許可できます。', 'Enter a namespace to allow this.')}</p>
